@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { usePulse } from '../lib/usePulse';
-import { radius, spacing, ThemeColors, useTheme } from '../theme';
+import { borderWidth, minTouchTarget, radius, spacing, ThemeColors, useTheme } from '../theme';
+
+const AMOUNT_COLUMN = 112;
 
 export function HomeLoadingSkeleton() {
   const opacity = usePulse();
@@ -11,28 +13,55 @@ export function HomeLoadingSkeleton() {
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
-        <Animated.View style={[styles.bar, { width: 90, height: 16, opacity }]} />
+        <Animated.View style={[styles.bar, { width: 180, height: 28, opacity }]} />
         <Animated.View style={[styles.pill, { opacity }]} />
       </View>
 
-      <View style={styles.donutCard}>
-        <Animated.View style={[styles.circle, { opacity }]} />
-        <View style={styles.legend}>
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Animated.View key={i} style={[styles.bar, styles.legendBar, { opacity }]} />
-          ))}
+      <View style={styles.note}>
+        <View style={styles.noteTop}>
+          <Animated.View style={[styles.bar, { width: 120, height: 11, opacity }]} />
+          <Animated.View style={[styles.bar, { width: 70, height: 11, opacity }]} />
+        </View>
+        <Animated.View style={[styles.bar, { width: 190, height: 40, opacity, marginVertical: spacing.md }]} />
+        <Animated.View style={[styles.strip, { opacity }]} />
+        <View style={styles.noteFoot}>
+          <Animated.View style={[styles.bar, { width: 64, height: 11, opacity }]} />
+          <Animated.View style={[styles.bar, { width: 80, height: 11, opacity }]} />
         </View>
       </View>
 
-      <Animated.View style={[styles.bar, { width: 100, height: 14, opacity, marginBottom: spacing.md }]} />
+      <View style={styles.card}>
+        {Array.from({ length: 4 }).map((_, i) => (
+          <View key={i} style={[styles.ledgerRow, i === 3 && styles.rowLast]}>
+            <Animated.View style={[styles.swatch, { opacity }]} />
+            <View style={styles.ledgerBody}>
+              <Animated.View style={[styles.bar, { width: '55%', height: 14, opacity }]} />
+              <Animated.View style={[styles.bar, { width: `${80 - i * 18}%`, height: 4, opacity }]} />
+            </View>
+            <View style={styles.amountCol}>
+              <Animated.View style={[styles.bar, { width: 70, height: 14, opacity }]} />
+            </View>
+          </View>
+        ))}
+      </View>
 
-      <Animated.View style={[styles.bar, { width: 70, height: 17, opacity, marginBottom: spacing.sm }]} />
-      {Array.from({ length: 3 }).map((_, i) => (
-        <View key={i} style={styles.listRow}>
-          <Animated.View style={[styles.avatar, { opacity }]} />
-          <Animated.View style={[styles.bar, { flex: 1, height: 15, opacity }]} />
-        </View>
-      ))}
+      <Animated.View style={[styles.stub, { opacity }]} />
+
+      <Animated.View style={[styles.bar, { width: 80, height: 18, opacity, marginTop: spacing.lg, marginBottom: spacing.sm }]} />
+      <View style={styles.card}>
+        {Array.from({ length: 3 }).map((_, i) => (
+          <View key={i} style={[styles.listRow, i === 2 && styles.rowLast]}>
+            <Animated.View style={[styles.chip, { opacity }]} />
+            <View style={styles.ledgerBody}>
+              <Animated.View style={[styles.bar, { width: '70%', height: 15, opacity }]} />
+              <Animated.View style={[styles.bar, { width: 56, height: 11, opacity }]} />
+            </View>
+            <View style={styles.amountCol}>
+              <Animated.View style={[styles.bar, { width: 64, height: 14, opacity }]} />
+            </View>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -40,61 +69,105 @@ export function HomeLoadingSkeleton() {
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     wrap: {
-      padding: spacing.md,
-      paddingTop: spacing.lg,
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.sm + spacing.xs,
     },
     header: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: spacing.md,
+      minHeight: minTouchTarget,
+      marginBottom: spacing.sm + spacing.xs,
     },
     pill: {
-      width: 70,
-      height: 24,
+      width: 80,
+      height: 28,
       borderRadius: radius.full,
-      backgroundColor: colors.bgSurface,
+      backgroundColor: colors.raised,
     },
-    donutCard: {
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.card,
-      padding: spacing.md,
-      marginBottom: spacing.lg,
-      alignItems: 'center',
+    note: {
+      backgroundColor: colors.surface,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
+      borderRadius: radius.lg,
+      paddingTop: spacing.md + spacing.xs,
+      paddingHorizontal: spacing.md + spacing.xs,
+      paddingBottom: spacing.md,
     },
-    circle: {
-      width: 170,
-      height: 170,
-      borderRadius: 85,
-      backgroundColor: colors.bgElevated,
-      marginBottom: spacing.md,
-    },
-    legend: {
+    noteTop: {
       flexDirection: 'row',
-      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+    },
+    strip: {
+      height: 30,
+      borderRadius: radius.stamp,
+      backgroundColor: colors.raised,
+    },
+    noteFoot: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginTop: spacing.sm + 2,
+    },
+    card: {
+      marginTop: spacing.sm + spacing.xs,
+      backgroundColor: colors.surface,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
+      borderRadius: radius.lg,
+      paddingHorizontal: spacing.sm + spacing.xs,
+      paddingVertical: spacing.xs,
+    },
+    ledgerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
       gap: spacing.sm,
-      alignSelf: 'stretch',
-    },
-    legendBar: {
-      width: '47%',
-      height: 13,
-    },
-    bar: {
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.button,
+      minHeight: minTouchTarget + spacing.xs,
+      borderBottomWidth: borderWidth.hairline,
+      borderBottomColor: colors.ruleSoft,
     },
     listRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
-      paddingVertical: spacing.sm,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
+      gap: spacing.sm + spacing.xs,
+      minHeight: 60,
+      borderBottomWidth: borderWidth.hairline,
+      borderBottomColor: colors.ruleSoft,
     },
-    avatar: {
+    rowLast: {
+      borderBottomWidth: 0,
+    },
+    swatch: {
+      width: 10,
+      height: 18,
+      borderRadius: radius.xs,
+      backgroundColor: colors.raised,
+    },
+    chip: {
       width: 36,
       height: 36,
-      borderRadius: radius.full,
-      backgroundColor: colors.bgSurface,
+      borderRadius: radius.chip,
+      backgroundColor: colors.raised,
+    },
+    ledgerBody: {
+      flex: 1,
+      gap: spacing.xs + 1,
+      paddingVertical: spacing.sm,
+    },
+    amountCol: {
+      width: AMOUNT_COLUMN,
+      alignSelf: 'stretch',
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+      borderLeftWidth: borderWidth.margin,
+      borderLeftColor: colors.ledgerMargin,
+    },
+    stub: {
+      height: 52,
+      marginTop: spacing.md,
+      backgroundColor: colors.raised,
+    },
+    bar: {
+      backgroundColor: colors.raised,
+      borderRadius: radius.xs,
     },
   });

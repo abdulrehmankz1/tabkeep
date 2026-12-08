@@ -1,0 +1,18 @@
+export default {
+  'backup.errorTitle': 'Something went wrong',
+  'backup.exportFailed': 'Could not create a backup file. Please try again.',
+  'backup.restoreTitle': 'Restore from backup?',
+  'backup.restoreMsg': 'This replaces all expenses, khata entries, log sheets (when the backup includes them) and settings currently on this device with the contents of the backup file.',
+  'backup.chooseFile': 'Choose file',
+  'backup.restoredTitle': 'Backup restored',
+  'backup.restoredMsg': 'Your data has been replaced with the contents of the backup file.',
+  'backup.importFailed': 'That file could not be read as a TabKeep backup.',
+  'backup.note': 'TabKeep is offline-first — your data stays on this device. Back up to a file you control (Drive, iCloud, email, wherever you like), and restore it any time.',
+  'backup.backupNow': 'Back up now',
+  'backup.creating': 'Creating backup…',
+  'backup.last': 'Last backup {time}',
+  'backup.backupNowDesc': 'Save a copy of everything as a file',
+  'backup.restore': 'Restore from backup',
+  'backup.restoring': 'Restoring…',
+  'backup.restoreDesc': 'Replace this device\'s data from a file',
+} as Record<string, string>;

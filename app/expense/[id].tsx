@@ -1,80 +1,218 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ExpenseShareCard } from '../../src/components/ExpenseShareCard';
+import { ShareCaptureHost, useShareCapture } from '../../src/components/ShareCapture';
 import { Icon } from '../../src/components/icons';
+import { OptionSheet } from '../../src/components/OptionSheet';
+import { shareExpensePdf } from '../../src/lib/expenseReceiptPdf';
+import { shareImageFile, showShareError } from '../../src/lib/shareFile';
+import { useCategoryResolver } from '../../src/store/useCategoriesStore';
+import { useT } from '../../src/i18n';
+import { dayLabelForIso } from '../../src/lib/dateGroup';
+import { haptics } from '../../src/lib/haptics';
 import { formatAmount } from '../../src/lib/money';
+import { safePush, safeBack } from '../../src/lib/navGuard';
 import { confirmMoveToBin, useExpensesStore } from '../../src/store/useExpensesStore';
-import { useSettingsStore } from '../../src/store/useSettingsStore';
-import { radius, spacing, ThemeColors, useTheme } from '../../src/theme';
+import { getCurrentCurrency, useSettingsStore } from '../../src/store/useSettingsStore';
+import {
+  borderWidth,
+  minTouchTarget,
+  radius,
+  spacing,
+  textStyles,
+  ThemeColors,
+  useTheme,
+} from '../../src/theme';
 
 export default function ExpenseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   useSettingsStore((s) => s.currencyCode);
+  const t = useT();
+  const resolveCategory = useCategoryResolver();
   const colors = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const expense = useExpensesStore((s) => s.expenses.find((e) => e.id === id));
+  const { cardRef, mounted, onLayout, capture } = useShareCapture();
+  const sharingRef = useRef(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
+
+  const header = (
+    <View style={styles.header}>
+      <Pressable
+        onPress={() => safeBack()}
+        style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
+        accessibilityRole="button"
+        accessibilityLabel={t('categories.back')}
+      >
+        <Icon name="chevronleft" size={24} color={colors.textPrimary} strokeWidth={1.6} />
+      </Pressable>
+      <Text style={styles.title} accessibilityRole="header">
+        {t('expenses.detail.title')}
+      </Text>
+      <View style={styles.headerSpacer} />
+    </View>
+  );
 
   if (!expense) {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()}>
-            <Icon name="chevronleft" size={22} color={colors.textPrimary} />
-          </Pressable>
-          <Text style={styles.title}>Expense</Text>
-          <View style={{ width: 22 }} />
-        </View>
-        <Text style={styles.empty}>This expense no longer exists.</Text>
+        {header}
+        <Text style={styles.empty}>{t('expenses.detail.notFound')}</Text>
       </SafeAreaView>
     );
   }
 
-  function handleDelete() {
-    confirmMoveToBin(expense!.id, expense!.note, () => router.back());
+  const meta = resolveCategory(expense.category);
+  const symbol = getCurrentCurrency().symbol;
+  const full = formatAmount(Math.abs(expense.amount));
+  const digits = full.startsWith(`${symbol} `) ? full.slice(symbol.length + 1) : full;
+
+  function handleEdit() {
+    haptics.select();
+    safePush({ pathname: '/add-expense', params: { id: expense!.id } });
   }
+
+  function handleDelete() {
+    confirmMoveToBin(expense!.id, expense!.note, () => safeBack());
+  }
+
+  const sourceLabel = expense.source === 'ocr' ? t('expenses.detail.source.ocr') : t('expenses.detail.source.manual');
+  const dateLabel = dayLabelForIso(expense.date);
+
+  async function runShare(task: () => Promise<void>) {
+    if (sharingRef.current) return;
+    sharingRef.current = true;
+    setSheetOpen(false);
+    setSharing(true);
+    try {
+      await task();
+    } catch (error) {
+      showShareError(error);
+    } finally {
+      sharingRef.current = false;
+      setSharing(false);
+    }
+  }
+
+  function handleSharePdf() {
+    runShare(() =>
+      shareExpensePdf(expense!, { categoryLabel: meta.label, dateLabel, sourceLabel }),
+    );
+  }
+
+  function handleShareImage() {
+    runShare(async () => {
+      const uri = await capture();
+      await shareImageFile(uri, `receipt-${expense!.note.trim().slice(0, 24) || expense!.date}`, t('expense.share.title'));
+    });
+  }
+
+  const rows: { label: string; value: string; mono?: boolean }[] = [
+    { label: t('expenses.detail.category'), value: meta.label },
+    { label: t('expenses.detail.date'), value: dateLabel, mono: true },
+    { label: t('expenses.detail.time'), value: expense.time, mono: true },
+    {
+      label: t('expenses.detail.source'),
+      value: sourceLabel,
+    },
+  ];
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()}>
-          <Icon name="chevronleft" size={22} color={colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.title}>Expense</Text>
-        <View style={{ width: 22 }} />
-      </View>
+      {header}
 
       <View style={styles.card}>
-        <View style={[styles.iconWrap, { backgroundColor: expense.color }]}>
-          <Icon name={expense.icon} size={26} color="#FFFFFF" />
+        <View style={[styles.iconWrap, { backgroundColor: meta.color }]}>
+          <Icon name={meta.icon} size={24} color={colors.onCategory} strokeWidth={1.8} />
         </View>
-        <Text style={styles.amount}>{formatAmount(expense.amount)}</Text>
-        <Text style={styles.note}>{expense.note}</Text>
+        <View style={styles.amountRow} accessible accessibilityLabel={formatAmount(expense.amount)}>
+          <Text style={styles.amountSymbol}>{expense.amount < 0 ? `-${symbol}` : symbol}</Text>
+          <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+            {digits}
+          </Text>
+          <Text style={[styles.amountSymbol, styles.amountSymbolGhost]} importantForAccessibility="no" accessibilityElementsHidden>
+            {expense.amount < 0 ? `-${symbol}` : symbol}
+          </Text>
+        </View>
+        <Text style={styles.note} numberOfLines={3}>
+          {expense.note}
+        </Text>
 
-        <View style={styles.divider} />
-
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Category</Text>
-          <Text style={styles.rowValue}>{expense.category}</Text>
-        </View>
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Date</Text>
-          <Text style={styles.rowValue}>{expense.dateGroup}</Text>
-        </View>
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Time</Text>
-          <Text style={styles.rowValue}>{expense.time}</Text>
-        </View>
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Source</Text>
-          <Text style={styles.rowValue}>{expense.source === 'ocr' ? 'Scanned receipt' : 'Manual'}</Text>
+        <View style={styles.ledger}>
+          {rows.map((row, index) => (
+            <View key={row.label} style={[styles.row, index === rows.length - 1 && styles.rowLast]}>
+              <Text style={styles.rowLabel}>{row.label}</Text>
+              <Text style={[styles.rowValue, row.mono && styles.rowValueMono]} numberOfLines={1}>
+                {row.value}
+              </Text>
+            </View>
+          ))}
         </View>
       </View>
 
-      <Pressable style={styles.deleteButton} onPress={handleDelete}>
-        <Icon name="trash" size={16} color={colors.moneyOut} />
-        <Text style={styles.deleteButtonText}>Move to bin</Text>
-      </Pressable>
+      <View style={styles.actions}>
+        <Pressable
+          style={({ pressed }) => [styles.button, styles.editButton, pressed && styles.editButtonPressed, sharing && styles.disabled]}
+          onPress={() => {
+            if (sharing) return;
+            haptics.select();
+            setSheetOpen(true);
+          }}
+          disabled={sharing}
+          accessibilityRole="button"
+          accessibilityLabel={t('expense.share')}
+        >
+          <Icon name="share" size={18} color={colors.textPrimary} strokeWidth={1.6} />
+          <Text style={styles.editButtonText}>{t('expense.share')}</Text>
+        </Pressable>
+
+        <Pressable
+          style={({ pressed }) => [styles.button, styles.editButton, pressed && styles.editButtonPressed]}
+          onPress={handleEdit}
+          accessibilityRole="button"
+          accessibilityLabel={t('expenses.detail.edit')}
+        >
+          <Icon name="edit" size={18} color={colors.textPrimary} strokeWidth={1.6} />
+          <Text style={styles.editButtonText}>{t('expenses.detail.edit')}</Text>
+        </Pressable>
+
+        <Pressable
+          style={({ pressed }) => [styles.button, styles.deleteButton, pressed && styles.deleteButtonPressed]}
+          onPress={handleDelete}
+          accessibilityRole="button"
+          accessibilityLabel={t('expenses.detail.moveToBin')}
+        >
+          <Icon name="trash" size={18} color={colors.moneyOut} strokeWidth={1.6} />
+          <Text style={styles.deleteButtonText}>{t('expenses.detail.moveToBin')}</Text>
+        </Pressable>
+      </View>
+
+      <ShareCaptureHost mounted={mounted} onLayout={onLayout}>
+        <ExpenseShareCard
+          ref={cardRef}
+          amountText={formatAmount(Math.abs(expense.amount))}
+          note={expense.note}
+          categoryLabel={meta.label}
+          categoryColor={meta.color}
+          categoryIcon={meta.icon}
+          dateLabel={dateLabel}
+          time={expense.time}
+          sourceLabel={sourceLabel}
+        />
+      </ShareCaptureHost>
+
+      <OptionSheet
+        visible={sheetOpen}
+        title={t('expense.share.title')}
+        options={[
+          { key: 'pdf', icon: 'receipt', title: t('expense.share.pdf'), body: t('expense.share.pdfBody'), onPress: handleSharePdf },
+          { key: 'image', icon: 'image', title: t('expense.share.image'), body: t('expense.share.imageBody'), onPress: handleShareImage },
+        ]}
+        onClose={() => setSheetOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -83,86 +221,159 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: colors.bgPrimary,
+      backgroundColor: colors.paper,
     },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.sm,
+      minHeight: 52,
+    },
+    backButton: {
+      width: minTouchTarget,
+      height: minTouchTarget,
+      borderRadius: radius.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    backButtonPressed: {
+      backgroundColor: colors.raised,
+    },
+    headerSpacer: {
+      width: minTouchTarget,
     },
     title: {
+      ...textStyles.sheetTitle,
       color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: 'Inter_600SemiBold',
     },
     card: {
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.card,
-      margin: spacing.md,
-      padding: spacing.lg,
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
+      marginHorizontal: spacing.md,
+      marginTop: spacing.sm,
+      paddingTop: spacing.lg,
+      paddingHorizontal: spacing.md,
+      paddingBottom: spacing.xs,
       alignItems: 'center',
     },
     iconWrap: {
       width: 52,
       height: 52,
-      borderRadius: radius.full,
+      borderRadius: radius.lg,
       alignItems: 'center',
       justifyContent: 'center',
-      marginBottom: spacing.sm,
+      marginBottom: spacing.md,
+    },
+    amountRow: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      maxWidth: '100%',
+    },
+    amountSymbol: {
+      ...textStyles.currencyPrefix,
+      fontSize: 16,
+      color: colors.textTertiary,
+      marginRight: spacing.xs + 2,
+    },
+    amountSymbolGhost: {
+      opacity: 0,
+      marginRight: 0,
+      marginLeft: spacing.xs + 2,
     },
     amount: {
+      ...textStyles.heroAmount,
       color: colors.moneyOut,
-      fontSize: 30,
-      fontFamily: 'Inter_700Bold',
-      fontVariant: ['tabular-nums'],
+      flexShrink: 1,
     },
     note: {
+      ...textStyles.body,
       color: colors.textSecondary,
-      fontSize: 14,
+      textAlign: 'center',
       marginTop: spacing.xs,
     },
-    divider: {
-      height: 1,
-      backgroundColor: colors.border,
+    ledger: {
       alignSelf: 'stretch',
-      marginVertical: spacing.md,
+      marginTop: spacing.md,
+      borderTopWidth: borderWidth.hairline,
+      borderTopColor: colors.rule,
     },
     row: {
       flexDirection: 'row',
+      alignItems: 'center',
       justifyContent: 'space-between',
-      alignSelf: 'stretch',
-      paddingVertical: spacing.xs + 2,
+      gap: spacing.md,
+      minHeight: minTouchTarget,
+      borderBottomWidth: borderWidth.hairline,
+      borderBottomColor: colors.ruleSoft,
+    },
+    rowLast: {
+      borderBottomWidth: 0,
     },
     rowLabel: {
-      color: colors.textSecondary,
-      fontSize: 13.5,
+      ...textStyles.caption,
+      fontSize: 14.5,
+      color: colors.textTertiary,
     },
     rowValue: {
+      ...textStyles.listItem,
+      fontSize: 15,
       color: colors.textPrimary,
-      fontSize: 13.5,
-      fontFamily: 'Inter_500Medium',
+      flexShrink: 1,
+      textAlign: 'right',
     },
-    deleteButton: {
+    rowValueMono: {
+      ...textStyles.numeric,
+      fontSize: 14.5,
+    },
+    actions: {
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.md,
+      gap: spacing.sm + 4,
+    },
+    button: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: spacing.xs,
-      marginHorizontal: spacing.md,
-      paddingVertical: spacing.sm + 3,
-      borderRadius: radius.button,
-      borderWidth: 1,
-      borderColor: colors.border,
+      gap: spacing.sm,
+      height: 48,
+      borderRadius: radius.md,
+    },
+    editButton: {
+      backgroundColor: colors.surface,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
+      boxShadow: `0 2px 0 ${colors.keyEdge}`,
+    },
+    editButtonPressed: {
+      transform: [{ translateY: 2 }],
+      boxShadow: 'none',
+    },
+    editButtonText: {
+      ...textStyles.button,
+      fontSize: 15,
+      color: colors.textPrimary,
+    },
+    deleteButton: {
+      backgroundColor: colors.moneyOutSoft,
+    },
+    deleteButtonPressed: {
+      transform: [{ translateY: 1 }],
     },
     deleteButtonText: {
+      ...textStyles.button,
+      fontSize: 15,
       color: colors.moneyOut,
-      fontSize: 14,
-      fontFamily: 'Inter_500Medium',
+    },
+    disabled: {
+      opacity: 0.5,
     },
     empty: {
+      ...textStyles.caption,
+      fontSize: 14,
       color: colors.textSecondary,
-      fontSize: 13,
       textAlign: 'center',
       marginTop: spacing.xl,
     },

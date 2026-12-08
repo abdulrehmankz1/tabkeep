@@ -1,12 +1,16 @@
 import {
+  assessReceipt,
   extractAmount,
+  extractAmountDetailed,
   extractDate,
   extractMerchant,
   isReceiptReadable,
+  normalizeAmountText,
   OcrBlock,
   parseReceiptText,
   reconstructText,
   suggestCategory,
+  voteAmount,
 } from '../lib/receiptParser';
 
 const SUPERSTORE_RECEIPT = `
@@ -257,5 +261,173 @@ describe('parseReceiptText integration', () => {
     expect(parsed.amountPaisas).toBe(105000);
     expect(parsed.merchant).toBe('Cafe Zouk');
     expect(parsed.category).toBe('Food');
+  });
+});
+
+describe('extractAmount accuracy', () => {
+  it('prefers GRAND TOTAL over a later plain Total line', () => {
+    expect(extractAmount('Total 1,000.00\nGST 170.00\nGrand Total 1,170.00\nTotal items 3')).toBe(117000);
+  });
+
+  it('prefers NET / AMOUNT DUE lines over a total before discount', () => {
+    expect(extractAmount('Total 2,000\nDiscount 200\nNet Payable 1,800')).toBe(180000);
+    expect(extractAmount('Total 5,000\nAmount Due 4,750')).toBe(475000);
+  });
+
+  it('ignores subtotal, tax, discount and item-count lines', () => {
+    const text = 'Subtotal 900.00\nTotal Tax 153.00\nTotal Discount 50.00\nTotal Qty 4\nTotal 1,003.00';
+    expect(extractAmount(text)).toBe(100300);
+  });
+
+  it('takes the last number on a total line', () => {
+    expect(extractAmount('Total (incl. 17% GST)  3 items  1,250.00')).toBe(125000);
+  });
+
+  it('reads Rs / PKR / ₨ prefixes with or without spaces', () => {
+    expect(extractAmount('Total Rs.1,050')).toBe(105000);
+    expect(extractAmount('TOTAL PKR 2,499.50')).toBe(249950);
+    expect(extractAmount('Total ₨ 640')).toBe(64000);
+  });
+
+  it('handles lakh-style and western thousands separators', () => {
+    expect(extractAmount('Grand Total 1,05,000')).toBe(10500000);
+    expect(extractAmount('Grand Total 105,000.75')).toBe(10500075);
+  });
+
+  it('treats a comma before two digits as a decimal point', () => {
+    expect(extractAmount('Total 84,80')).toBe(8480);
+  });
+
+  it('fixes OCR look-alike characters inside amounts', () => {
+    expect(extractAmount('TOTAL 1,O5O.OO')).toBe(105000);
+    expect(extractAmount('Total Rs. 2S0')).toBe(25000);
+    expect(extractAmount('Total l,2OO')).toBe(120000);
+  });
+
+  it('does not take dates, times or long ids as the fallback amount', () => {
+    expect(extractAmount('Corner Shop\n28/11/2026 21:45\nRef 1234567890\nItem 350.00')).toBe(35000);
+  });
+
+  it('reports keyword priority for strong vs weak matches', () => {
+    expect(extractAmountDetailed('Grand Total 500').priority).toBe(3);
+    expect(extractAmountDetailed('Total 500').priority).toBe(2);
+    expect(extractAmountDetailed('Balance 500').priority).toBe(1);
+    expect(extractAmountDetailed('Item 500').priority).toBe(0);
+  });
+});
+
+describe('normalizeAmountText', () => {
+  it('leaves ordinary words untouched', () => {
+    expect(normalizeAmountText('Total Sales Bill')).toBe('Total Sales Bill');
+    expect(normalizeAmountText('Milk 1.5L')).toBe('Milk 1.5L');
+  });
+
+  it('converts look-alikes only in digit-heavy tokens', () => {
+    expect(normalizeAmountText('Rs.1O5O')).toBe('Rs.1050');
+    expect(normalizeAmountText('Table B2')).toBe('Table B2');
+  });
+});
+
+describe('extractMerchant accuracy', () => {
+  it('skips generic receipt headers', () => {
+    expect(extractMerchant('CASH RECEIPT\nSavour Foods\nBlue Area')).toBe('Savour Foods');
+    expect(extractMerchant('Tax Invoice\nImtiaz Super Market')).toBe('Imtiaz Super Market');
+  });
+
+  it('skips number-heavy lines and strips "Welcome to"', () => {
+    expect(extractMerchant('0423-5761234\nWelcome to Gourmet Bakers')).toBe('Gourmet Bakers');
+  });
+
+  it('drops a right-hand column joined onto the first row', () => {
+    expect(extractMerchant('Hot Spot Cafe  Inv# 2231')).toBe('Hot Spot Cafe');
+  });
+});
+
+describe('extractDate accuracy', () => {
+  function ymd(date: Date | null) {
+    return date ? [date.getFullYear(), date.getMonth() + 1, date.getDate()] : null;
+  }
+
+  it('parses ISO yyyy/mm/dd', () => {
+    expect(ymd(extractDate('2026/11/28 10:00'))).toEqual([2026, 11, 28]);
+  });
+
+  it('swaps to month-first when the middle part is only valid as a day', () => {
+    expect(ymd(extractDate('11/28/2026'))).toEqual([2026, 11, 28]);
+  });
+
+  it('parses dd-MMM-yy and "Nov 28, 2026"', () => {
+    expect(ymd(extractDate('Date: 28-Nov-26'))).toEqual([2026, 11, 28]);
+    expect(ymd(extractDate('Nov 28, 2026'))).toEqual([2026, 11, 28]);
+    expect(ymd(extractDate('28th November 2026'))).toEqual([2026, 11, 28]);
+  });
+
+  it('rejects impossible dates', () => {
+    expect(extractDate('31/02/2026')).toBeNull();
+  });
+});
+
+describe('assessReceipt', () => {
+  const blocks = (n: number) => Array.from({ length: n }, () => ({ text: 'x' }));
+
+  it('flags too little text as unclear', () => {
+    expect(assessReceipt('Total 100', blocks(2))).toBe('unclear');
+  });
+
+  it('flags garbled text as unclear', () => {
+    expect(assessReceipt('%%##@@ ??!! &&** ~~^^ %%##@@ ??!!', blocks(6))).toBe('unclear');
+  });
+
+  it('flags readable text without an amount as no-total', () => {
+    expect(assessReceipt('Line one\nLine two\nLine three\nLine four\nLine five', blocks(5))).toBe('no-total');
+  });
+
+  it('accepts a clear receipt', () => {
+    expect(assessReceipt(SUPERSTORE_RECEIPT, blocks(12))).toBe('ok');
+  });
+});
+
+describe('voteAmount', () => {
+  it('is confident when passes agree on a strong total', () => {
+    expect(voteAmount([
+      { amountPaisas: 117050, priority: 3 },
+      { amountPaisas: 117050, priority: 3 },
+      { amountPaisas: 117050, priority: 2 },
+    ])).toEqual({ amountPaisas: 117050, confident: true });
+  });
+
+  it('lets the majority win over a single misread and stays exact to the paisa', () => {
+    expect(voteAmount([
+      { amountPaisas: 117050, priority: 3 },
+      { amountPaisas: 117650, priority: 3 },
+      { amountPaisas: 117050, priority: 3 },
+    ])).toEqual({ amountPaisas: 117050, confident: true });
+  });
+
+  it('is not confident when two strong reads disagree evenly', () => {
+    const vote = voteAmount([
+      { amountPaisas: 50000, priority: 2 },
+      { amountPaisas: 58000, priority: 2 },
+    ]);
+    expect(vote.confident).toBe(false);
+  });
+
+  it('prefers a keyword total over a weak fallback number', () => {
+    expect(voteAmount([
+      { amountPaisas: 999900, priority: 0 },
+      { amountPaisas: 84500, priority: 3 },
+    ]).amountPaisas).toBe(84500);
+  });
+
+  it('is not confident about fallback-only amounts', () => {
+    expect(voteAmount([
+      { amountPaisas: 145000, priority: 0 },
+      { amountPaisas: 145000, priority: 0 },
+    ])).toEqual({ amountPaisas: 145000, confident: false });
+  });
+
+  it('ignores passes with no amount and returns null when none found', () => {
+    expect(voteAmount([{ amountPaisas: null, priority: 0 }])).toEqual({ amountPaisas: null, confident: false });
+    expect(voteAmount([{ amountPaisas: null, priority: 0 }, { amountPaisas: 2000, priority: 2 }]).amountPaisas).toBe(2000);
   });
 });

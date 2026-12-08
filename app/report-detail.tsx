@@ -1,23 +1,36 @@
 import * as Sharing from 'expo-sharing';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 import { captureRef } from 'react-native-view-shot';
+import { useLanguage, useT } from '../src/i18n';
 import { Icon } from '../src/components/icons';
-import { CATEGORY_META } from '../src/lib/categoryMeta';
-import { formatAmount } from '../src/lib/money';
+import { formatPercent, labelForIso, sharePercents } from '../src/components/reports/format';
+import { AmountCell, DashedLine, Guilloche, Leader, Money, MonthStepper, ScreenHeader } from '../src/components/reports/ledger';
+import { useCategoryColor } from '../src/components/reports/useCategoryColor';
+import { groupCategoryTotals } from '../src/lib/categories';
+import { calculateBalance } from '../src/lib/balance';
 import { isInMonth, monthName, monthYearLabel } from '../src/lib/monthFilter';
 import { spendTrend } from '../src/lib/trend';
+import { useCategoryResolver } from '../src/store/useCategoriesStore';
 import { useExpensesStore } from '../src/store/useExpensesStore';
 import { usePeopleStore } from '../src/store/usePeopleStore';
 import { useSettingsStore } from '../src/store/useSettingsStore';
-import { radius, spacing, ThemeColors, useTheme } from '../src/theme';
+import { borderWidth, motion, radius, spacing, textStyles, ThemeColors, useTheme } from '../src/theme';
+import { safeBack } from '../src/lib/navGuard';
+
+const EASE = Easing.bezier(...motion.easing);
 
 export default function ReportDetail() {
   const { month } = useLocalSearchParams<{ month?: string }>();
   useSettingsStore((s) => s.currencyCode);
+  const t = useT();
+  const language = useLanguage();
   const colors = useTheme();
+  const categoryColor = useCategoryColor();
+  const resolveCategory = useCategoryResolver();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const monthOffset = Math.max(0, Number(month) || 0);
   const [offset, setOffset] = useState(monthOffset);
@@ -35,42 +48,37 @@ export default function ReportDetail() {
     [expenses, offset],
   );
 
-  const categoryBreakdown = useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const e of thisMonthExpenses) {
-      totals.set(e.category, (totals.get(e.category) ?? 0) + Math.abs(e.amount));
-    }
-    return Array.from(totals.entries())
-      .map(([name, total]) => ({ name, total, ...CATEGORY_META[name] }))
-      .sort((a, b) => b.total - a.total);
-  }, [thisMonthExpenses]);
+  const categoryBreakdown = useMemo(
+    () =>
+      groupCategoryTotals(thisMonthExpenses).map(({ name, total }) => {
+        const meta = resolveCategory(name);
+        return { name, label: meta.label, total, color: meta.color, icon: meta.icon };
+      }),
+    [thisMonthExpenses, resolveCategory],
+  );
 
   const monthTotal = categoryBreakdown.reduce((sum, c) => sum + c.total, 0);
   const lastMonthTotal = useMemo(
     () => lastMonthExpenses.reduce((sum, e) => sum + Math.abs(e.amount), 0),
     [lastMonthExpenses],
   );
-  const trend = spendTrend(monthTotal, lastMonthTotal, monthName(offset + 1));
+  const percents = useMemo(() => sharePercents(categoryBreakdown.map((c) => c.total)), [categoryBreakdown]);
+  const trend = spendTrend(monthTotal, lastMonthTotal, monthName(offset + 1), language);
 
   const biggestDay = useMemo(() => {
     const totals = new Map<string, number>();
     for (const e of thisMonthExpenses) {
-      totals.set(e.dateGroup, (totals.get(e.dateGroup) ?? 0) + Math.abs(e.amount));
+      totals.set(e.date, (totals.get(e.date) ?? 0) + Math.abs(e.amount));
     }
     let best: { label: string; total: number } | null = null;
-    for (const [label, total] of totals) {
-      if (!best || total > best.total) best = { label, total };
+    for (const [date, total] of totals) {
+      if (!best || total > best.total) best = { label: labelForIso(date, language), total };
     }
     return best;
-  }, [thisMonthExpenses]);
+  }, [thisMonthExpenses, language]);
 
   const outstanding = useMemo(() => {
-    return people.reduce(
-      (sum, p) =>
-        sum +
-        p.entries.reduce((s, e) => (e.direction === 'gave' ? s + e.amount : s - e.amount), 0),
-      0,
-    );
+    return people.reduce((sum, p) => sum + calculateBalance(p.entries), 0);
   }, [people]);
 
   async function handleShare() {
@@ -81,6 +89,8 @@ export default function ReportDetail() {
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, { mimeType: 'image/png' });
       }
+    } catch (error) {
+      console.error('[report] share failed', error);
     } finally {
       setSharing(false);
     }
@@ -88,27 +98,28 @@ export default function ReportDetail() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
-          <Icon name="chevronleft" size={22} color={colors.textPrimary} />
-        </Pressable>
-        <View style={styles.monthNav}>
-          <Pressable onPress={() => setOffset((o) => o + 1)} hitSlop={8}>
-            <Icon name="chevronleft" size={16} color={colors.textSecondary} />
-          </Pressable>
-          <Text style={styles.title}>{monthName(offset)} report</Text>
-          <Pressable onPress={() => setOffset((o) => Math.max(0, o - 1))} hitSlop={8} disabled={offset === 0}>
-            <Icon name="chevronright" size={16} color={offset === 0 ? colors.border : colors.textSecondary} />
-          </Pressable>
-        </View>
-        <View style={{ width: 22 }} />
-      </View>
+      <ScreenHeader
+        title={t('reports.detail.title', { month: monthName(offset) })}
+        onBack={() => safeBack()}
+        backLabel={t('reports.list.goBack')}
+        right={
+          <MonthStepper
+            canNext={offset > 0}
+            onPrev={() => setOffset((o) => o + 1)}
+            onNext={() => setOffset((o) => Math.max(0, o - 1))}
+            prevLabel={t('reports.prevMonth')}
+            nextLabel={t('reports.nextMonth')}
+          />
+        }
+      />
 
       <ScrollView contentContainerStyle={styles.content}>
         <View ref={cardRef} collapsable={false} style={styles.card}>
+          <Guilloche color={colors.foil} />
+          <View style={styles.inset} pointerEvents="none" />
           <View style={styles.totalBlock}>
-            <Text style={styles.monthLabel}>{monthYearLabel(offset)}</Text>
-            <Text style={styles.total}>{formatAmount(monthTotal)}</Text>
+            <Text style={styles.label}>{monthYearLabel(offset)}</Text>
+            <Money value={monthTotal} size={40} style={styles.total} />
             {trend && (
               <View style={[styles.trendPill, { borderColor: trend.good ? colors.moneyIn : colors.moneyOut }]}>
                 <Text style={[styles.trendPillText, { color: trend.good ? colors.moneyIn : colors.moneyOut }]}>
@@ -120,45 +131,73 @@ export default function ReportDetail() {
 
           {categoryBreakdown.length > 0 && (
             <>
-              <Text style={styles.sectionLabel}>Top categories</Text>
-              {categoryBreakdown.map((c) => (
-                <View key={c.name} style={styles.categoryRow}>
-                  <View style={styles.categoryHeaderRow}>
-                    <Text style={styles.categoryName}>{c.name}</Text>
-                    <Text style={styles.categoryAmount}>-{formatAmount(c.total)}</Text>
-                  </View>
-                  <View style={styles.progressTrack}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        { width: `${(c.total / monthTotal) * 100}%`, backgroundColor: c.color },
-                      ]}
-                    />
-                  </View>
-                </View>
+              <View style={styles.strip} accessible accessibilityRole="image" accessibilityLabel={t('reports.spendByCategory')}>
+                {categoryBreakdown.map((c, i) => (
+                  <View
+                    key={c.name}
+                    style={[
+                      styles.seg,
+                      { flexGrow: c.total, backgroundColor: categoryColor(c.name, c.color) },
+                      i === 0 && styles.segFirst,
+                      i === categoryBreakdown.length - 1 && styles.segLast,
+                    ]}
+                  />
+                ))}
+              </View>
+              <Text style={[styles.label, styles.sectionLabel]}>{t('reports.detail.topCategories')}</Text>
+              {categoryBreakdown.map((c, i) => (
+                <Animated.View
+                  key={c.name}
+                  entering={FadeInDown.delay(Math.min(i, 10) * 45 + 120).duration(420).easing(EASE)}
+                  style={[styles.row, i === categoryBreakdown.length - 1 && styles.rowLast]}
+                >
+                  <View style={[styles.swatch, { backgroundColor: categoryColor(c.name, c.color) }]} />
+                  <Text style={styles.rowName} numberOfLines={1}>{c.label}</Text>
+                  <Leader />
+                  <Text style={styles.pct}>{formatPercent(c.total, monthTotal, percents[i])}</Text>
+                  <AmountCell>
+                    <Money value={c.total} size={15} style={styles.amt} />
+                  </AmountCell>
+                </Animated.View>
               ))}
             </>
           )}
 
-          <View style={styles.divider} />
-
-          {biggestDay && (
+          <View style={styles.stub}>
+            <View style={styles.stubTop} pointerEvents="none"><DashedLine color={colors.textTertiary} /></View>
+            <View style={styles.stubBottom} pointerEvents="none"><DashedLine color={colors.textTertiary} /></View>
+            {biggestDay && (
+              <View style={styles.metaRow}>
+                <View style={styles.metaText}>
+                  <Text style={styles.metaLabel}>{t('reports.detail.biggestDay')}</Text>
+                  <Text style={styles.metaSub}>{biggestDay.label}</Text>
+                </View>
+                <AmountCell>
+                  <Money value={biggestDay.total} size={15} style={styles.amt} />
+                </AmountCell>
+              </View>
+            )}
             <View style={styles.metaRow}>
-              <Text style={styles.metaLabel}>Biggest spending day</Text>
-              <Text style={styles.metaValue}>
-                {biggestDay.label} · {formatAmount(biggestDay.total)}
-              </Text>
+              <View style={styles.metaText}>
+                <Text style={styles.metaLabel}>{t('reports.detail.outstanding')}</Text>
+              </View>
+              <AmountCell>
+                <Money value={outstanding} size={15} style={[styles.amt, styles.amtStrong]} />
+              </AmountCell>
             </View>
-          )}
-          <View style={styles.metaRow}>
-            <Text style={styles.metaLabel}>Udhaar outstanding</Text>
-            <Text style={styles.metaValue}>{formatAmount(outstanding)}</Text>
           </View>
         </View>
 
-        <Pressable style={styles.shareButton} onPress={handleShare} disabled={sharing}>
-          <Icon name="share" size={17} color={colors.bgPrimary} />
-          <Text style={styles.shareText}>{sharing ? 'Preparing…' : 'Share as image'}</Text>
+        <Pressable
+          style={({ pressed }) => [styles.shareButton, pressed && styles.sharePressed, sharing && styles.shareBusy]}
+          onPress={handleShare}
+          disabled={sharing}
+          accessibilityRole="button"
+          accessibilityLabel={sharing ? t('reports.detail.preparing') : t('reports.detail.share')}
+          accessibilityState={{ busy: sharing, disabled: sharing }}
+        >
+          <Icon name="share" size={18} color={colors.onBrand} strokeWidth={1.6} />
+          <Text style={styles.shareText}>{sharing ? t('reports.detail.preparing') : t('reports.detail.share')}</Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>
@@ -169,125 +208,175 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: colors.bgPrimary,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm + 2,
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: 'Inter_600SemiBold',
-    },
-    monthNav: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
+      backgroundColor: colors.paper,
     },
     content: {
       padding: spacing.md,
+      paddingTop: spacing.xs,
       paddingBottom: spacing.xl,
     },
     card: {
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.card,
-      padding: spacing.md,
+      position: 'relative',
+      overflow: 'hidden',
+      backgroundColor: colors.surface,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
+      borderRadius: radius.lg,
+      paddingHorizontal: spacing.md + 4,
+      paddingTop: spacing.md + 4,
+      paddingBottom: spacing.md,
+    },
+    inset: {
+      position: 'absolute',
+      top: 5,
+      left: 5,
+      right: 5,
+      bottom: 5,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
+      borderRadius: 11,
     },
     totalBlock: {
       marginBottom: spacing.md,
-      gap: spacing.xs,
     },
-    monthLabel: {
-      color: colors.textSecondary,
-      fontSize: 13,
+    label: {
+      ...textStyles.label,
+      color: colors.textTertiary,
     },
     total: {
+      ...textStyles.heroAmount,
       color: colors.textPrimary,
-      fontSize: 30,
-      fontFamily: 'Inter_700Bold',
-      fontVariant: ['tabular-nums'],
+      marginTop: spacing.sm + 4,
+      marginBottom: spacing.sm + 4,
     },
     trendPill: {
       alignSelf: 'flex-start',
-      borderWidth: 1,
+      borderWidth: borderWidth.hairline,
       borderRadius: radius.full,
-      paddingHorizontal: spacing.sm,
+      paddingHorizontal: spacing.sm + 2,
       paddingVertical: 3,
+      backgroundColor: colors.surface,
     },
     trendPillText: {
-      fontSize: 11,
-      fontFamily: 'Inter_500Medium',
+      ...textStyles.caption,
+      fontFamily: textStyles.listItem.fontFamily,
+    },
+    strip: {
+      flexDirection: 'row',
+      gap: 2,
+      height: 28,
+    },
+    seg: {
+      flexShrink: 0,
+      flexBasis: 0,
+      minWidth: 7,
+      borderRadius: radius.xs,
+    },
+    segFirst: {
+      borderTopLeftRadius: 6,
+      borderBottomLeftRadius: 6,
+    },
+    segLast: {
+      borderTopRightRadius: 6,
+      borderBottomRightRadius: 6,
     },
     sectionLabel: {
-      color: colors.textSecondary,
-      fontSize: 12.5,
-      marginBottom: spacing.sm,
+      marginTop: spacing.lg,
+      marginBottom: spacing.xs,
     },
-    categoryRow: {
-      marginBottom: spacing.sm + 4,
-      gap: spacing.xs,
-    },
-    categoryHeaderRow: {
+    row: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
+      alignItems: 'center',
+      gap: spacing.sm,
+      minHeight: 44,
+      borderBottomWidth: borderWidth.hairline,
+      borderBottomColor: colors.ruleSoft,
     },
-    categoryName: {
+    rowLast: {
+      borderBottomWidth: 0,
+    },
+    swatch: {
+      width: 10,
+      height: 18,
+      borderRadius: radius.xs,
+    },
+    rowName: {
+      ...textStyles.listItem,
       color: colors.textPrimary,
-      fontSize: 14.5,
+      flexShrink: 1,
     },
-    categoryAmount: {
+    pct: {
+      ...textStyles.numericSmall,
+      color: colors.textTertiary,
+      minWidth: 34,
+      textAlign: 'right',
+    },
+    amt: {
+      ...textStyles.numeric,
       color: colors.textPrimary,
-      fontSize: 14.5,
-      fontFamily: 'Inter_600SemiBold',
-      fontVariant: ['tabular-nums'],
     },
-    progressTrack: {
-      height: 6,
-      borderRadius: radius.full,
-      backgroundColor: colors.bgElevated,
-      overflow: 'hidden',
+    amtStrong: {
+      fontFamily: textStyles.numericLarge.fontFamily,
     },
-    progressFill: {
-      height: '100%',
-      borderRadius: radius.full,
+    stub: {
+      marginTop: spacing.md,
+      marginHorizontal: -(spacing.md + 4),
+      paddingHorizontal: spacing.md + 4,
+      paddingVertical: spacing.xs,
+      backgroundColor: colors.raised,
     },
-    divider: {
-      height: 1,
-      backgroundColor: colors.border,
-      marginVertical: spacing.sm,
+    stubTop: {
+      position: 'absolute',
+      top: -1,
+      left: 0,
+      right: 0,
+    },
+    stubBottom: {
+      position: 'absolute',
+      bottom: -1,
+      left: 0,
+      right: 0,
     },
     metaRow: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
-      paddingVertical: spacing.xs + 2,
+      alignItems: 'center',
+      minHeight: 48,
+    },
+    metaText: {
+      flex: 1,
+      minWidth: 0,
     },
     metaLabel: {
-      color: colors.textSecondary,
-      fontSize: 13.5,
-    },
-    metaValue: {
+      ...textStyles.body,
+      fontSize: 15,
       color: colors.textPrimary,
-      fontSize: 13.5,
-      fontFamily: 'Inter_600SemiBold',
-      fontVariant: ['tabular-nums'],
+    },
+    metaSub: {
+      ...textStyles.meta,
+      color: colors.textTertiary,
+      marginTop: 2,
     },
     shareButton: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: spacing.sm,
-      backgroundColor: colors.accent,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 6,
+      minHeight: 52,
       marginTop: spacing.lg,
+      borderRadius: radius.md,
+      backgroundColor: colors.brand,
+      boxShadow: `0px 3px 0px ${colors.pressEdge}`,
+    },
+    sharePressed: {
+      transform: [{ translateY: 3 }],
+      boxShadow: `0px 0px 0px ${colors.pressEdge}`,
+    },
+    shareBusy: {
+      opacity: 0.7,
     },
     shareText: {
-      color: colors.bgPrimary,
-      fontSize: 15,
-      fontFamily: 'Inter_600SemiBold',
+      ...textStyles.button,
+      fontSize: 17,
+      color: colors.onBrand,
     },
   });

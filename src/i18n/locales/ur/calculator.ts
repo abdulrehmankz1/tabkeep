@@ -1,0 +1,16 @@
+export default {
+  'calculator.title': 'Calculator',
+  'calculator.back': 'Wapas',
+  'calculator.openHistory': 'History kholein',
+  'calculator.closeHistory': 'History band karein',
+  'calculator.recent': 'Haliya',
+  'calculator.clearHistory': 'History saaf karein',
+  'calculator.noHistory': 'Abhi koi hisaab nahi',
+  'calculator.useInExpense': 'Kharch mein lagayein',
+  'calculator.useInExpenseA11y': 'Nateeja kharch mein istemal karein',
+  'calculator.err.empty': 'Hisaab karne ko kuch nahi',
+  'calculator.err.malformed': 'Hisaab ghalat hai',
+  'calculator.err.divide_by_zero': 'Zero se taqseem nahi ho sakti',
+  'calculator.err.overflow': 'Number bohat bara hai',
+  'calculator.err.too_long': 'Hisaab bohat lamba hai',
+} as Record<string, string>;

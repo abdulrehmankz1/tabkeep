@@ -1,7 +1,28 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb';
 
+import type { ColumnSchema } from '@nozbe/watermelondb/Schema';
+
+// Columns as created in v2; later versions add to the table via migrations, never by editing this list.
+export const logSheetsV2Columns: ColumnSchema[] = [
+  { name: 'title', type: 'string' },
+  { name: 'month', type: 'string', isOptional: true }, // yyyy-mm
+  { name: 'rows_json', type: 'string' }, // serialized LogRow[]
+  { name: 'image_uri', type: 'string', isOptional: true },
+  { name: 'created_at', type: 'number' },
+  { name: 'updated_at', type: 'number' },
+];
+
+export const logSheetsV3Columns: ColumnSchema[] = [
+  { name: 'columns_json', type: 'string', isOptional: true }, // serialized LogColumnConfig
+];
+
+export const logSheetsTable = tableSchema({
+  name: 'log_sheets',
+  columns: [...logSheetsV2Columns, ...logSheetsV3Columns],
+});
+
 export default appSchema({
-  version: 1,
+  version: 3,
   tables: [
     tableSchema({
       name: 'expenses',
@@ -36,5 +57,6 @@ export default appSchema({
         { name: 'created_at', type: 'number' },
       ],
     }),
+    logSheetsTable,
   ],
 });

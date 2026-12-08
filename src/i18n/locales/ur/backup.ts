@@ -1,0 +1,18 @@
+export default {
+  'backup.errorTitle': 'Kuch ghalat ho gaya',
+  'backup.exportFailed': 'Backup file nahi ban saki. Dobara koshish karein.',
+  'backup.restoreTitle': 'Backup se wapas laayein?',
+  'backup.restoreMsg': 'Is se is phone ke tamam kharch, khata entries, log sheets (agar backup mein hon) aur settings backup file ke data se badal jayengi.',
+  'backup.chooseFile': 'File chunein',
+  'backup.restoredTitle': 'Backup wapas aa gaya',
+  'backup.restoredMsg': 'Aap ka data backup file ke data se badal diya gaya hai.',
+  'backup.importFailed': 'Yeh file TabKeep backup ke tor par parhi nahi ja saki.',
+  'backup.note': 'TabKeep offline-first hai, aap ka data isi phone mein rehta hai. Apni pasand ki jagah (Drive, iCloud, email) file ke tor par backup rakhein aur kabhi bhi wapas laa sakte hain.',
+  'backup.backupNow': 'Abhi backup karein',
+  'backup.creating': 'Backup ban raha hai…',
+  'backup.last': 'Aakhri backup {time}',
+  'backup.backupNowDesc': 'Sab kuch ek file mein mehfooz karein',
+  'backup.restore': 'Backup se wapas laayein',
+  'backup.restoring': 'Wapas aa raha hai…',
+  'backup.restoreDesc': 'File se is phone ka data badlein',
+} as Record<string, string>;

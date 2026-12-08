@@ -1,19 +1,18 @@
-import { router } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Icon } from '../src/components/icons';
+import { LedgerRow, LedgerSection } from '../src/components/ledger/LedgerList';
+import { ScreenHeader } from '../src/components/ledger/ScreenHeader';
 import { haptics } from '../src/lib/haptics';
 import { ThemePreference, useSettingsStore } from '../src/store/useSettingsStore';
-import { spacing, ThemeColors, useTheme } from '../src/theme';
+import { spacing, textStyles, ThemeColors, useTheme } from '../src/theme';
+import { useT } from '../src/i18n';
+import { safeBack } from '../src/lib/navGuard';
 
-const OPTIONS: { value: ThemePreference; label: string; description: string }[] = [
-  { value: 'dark', label: 'Dark', description: 'Always use the dark theme' },
-  { value: 'light', label: 'Light', description: 'Always use the light theme' },
-  { value: 'system', label: 'System', description: "Match your phone's setting" },
-];
+const OPTIONS: ThemePreference[] = ['dark', 'light', 'system'];
 
 export default function Theme() {
+  const t = useT();
   const themePreference = useSettingsStore((s) => s.themePreference);
   const setThemePreference = useSettingsStore((s) => s.setThemePreference);
   const colors = useTheme();
@@ -21,35 +20,25 @@ export default function Theme() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
-          <Icon name="chevronleft" size={22} color={colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.title}>Theme</Text>
-        <View style={{ width: 22 }} />
-      </View>
-
-      <Text style={styles.note}>Changes how the app looks across every screen.</Text>
-
-      <View style={styles.list}>
-        {OPTIONS.map((opt, index) => (
-          <Pressable
-            key={opt.value}
-            style={[styles.row, index === 0 && styles.rowFirst]}
-            onPress={() => {
-              haptics.select();
-              setThemePreference(opt.value);
-              router.back();
-            }}
-          >
-            <View style={styles.rowText}>
-              <Text style={styles.name}>{opt.label}</Text>
-              <Text style={styles.code}>{opt.description}</Text>
-            </View>
-            {themePreference === opt.value && <Icon name="check" size={18} color={colors.textPrimary} />}
-          </Pressable>
-        ))}
-      </View>
+      <ScreenHeader title={t('settings.theme.title')} />
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.note}>{t('settings.theme.note')}</Text>
+        <LedgerSection>
+          {OPTIONS.map((opt) => (
+            <LedgerRow
+              key={opt}
+              title={t(`settings.theme.${opt}`)}
+              subtitle={t(`settings.theme.${opt}.desc`)}
+              selected={themePreference === opt}
+              onPress={() => {
+                haptics.select();
+                setThemePreference(opt);
+                safeBack();
+              }}
+            />
+          ))}
+        </LedgerSection>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -58,50 +47,18 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: colors.bgPrimary,
+      backgroundColor: colors.paper,
     },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
+    content: {
       paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm + 2,
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: 'Inter_600SemiBold',
+      paddingBottom: spacing.xl,
     },
     note: {
+      ...textStyles.caption,
+      fontSize: 14,
+      lineHeight: 19,
       color: colors.textSecondary,
-      fontSize: 12.5,
-      lineHeight: 18,
-      paddingHorizontal: spacing.md,
-      paddingBottom: spacing.sm,
-    },
-    list: {
-      paddingHorizontal: spacing.md,
-    },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingVertical: spacing.sm + 6,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-    },
-    rowFirst: {
-      borderTopWidth: 0,
-    },
-    rowText: {
-      gap: 2,
-    },
-    name: {
-      color: colors.textPrimary,
-      fontSize: 15,
-    },
-    code: {
-      color: colors.textSecondary,
-      fontSize: 12.5,
+      marginTop: spacing.xs,
+      marginBottom: -spacing.sm,
     },
   });

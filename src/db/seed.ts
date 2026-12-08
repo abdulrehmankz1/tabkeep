@@ -1,52 +1,47 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MOCK_EXPENSES } from '../data/mockExpenses';
 import { MOCK_PEOPLE } from '../data/mockPeople';
-import { createExpense, fetchAllExpenses } from './repositories/expenses';
-import { createEntry, createPerson, fetchAllPeople } from './repositories/people';
+import { fetchAllExpenses, permanentlyDeleteExpense } from './repositories/expenses';
+import { fetchAllPeople, permanentlyDeletePerson } from './repositories/people';
 
-// Seeds the demo data used before persistence existed, so a fresh install
-// doesn't look empty. Only runs once — skipped as soon as either table has rows.
-export async function seedIfEmpty(): Promise<void> {
-  const [expenses, people] = await Promise.all([fetchAllExpenses(), fetchAllPeople()]);
+const DEMO_REMOVED_KEY = 'tabkeep-demo-data-removed';
 
-  if (expenses.length === 0) {
-    const reversed = [...MOCK_EXPENSES].reverse();
-    const base = Date.now() - reversed.length * 1000;
-    for (let i = 0; i < reversed.length; i++) {
-      const e = reversed[i];
-      await createExpense(
-        {
-          note: e.note,
-          category: e.category,
-          amount: e.amount,
-          occurredAt: new Date(`${e.date}T12:00:00`),
-          source: e.source ?? 'manual',
-          receiptImage: e.receiptImage,
-        },
-        new Date(base + i * 1000),
-      );
-    }
+const amountsKey = (amounts: number[]) => [...amounts].sort((a, b) => a - b).join(',');
+
+// Older builds seeded the full demo set on first launch; remove it once, and only when every demo row is still present.
+export async function removeDemoData(): Promise<void> {
+  try {
+    if (await AsyncStorage.getItem(DEMO_REMOVED_KEY)) return;
+  } catch {
+    return;
   }
 
-  if (people.length === 0) {
-    let dayOffset = 0;
-    for (const p of MOCK_PEOPLE) {
-      const person = await createPerson(p.name, p.phone);
-      const reversedEntries = [...p.entries].reverse();
-      const base = Date.now() - reversedEntries.length * 1000;
-      for (let i = 0; i < reversedEntries.length; i++) {
-        const entry = reversedEntries[i];
-        dayOffset += 1;
-        await createEntry(
-          person.id,
-          {
-            amount: entry.amount,
-            direction: entry.direction,
-            note: entry.note,
-            occurredAt: new Date(Date.now() - dayOffset * 86400000),
-          },
-          new Date(base + i * 1000),
-        );
-      }
-    }
+  const expenses = await fetchAllExpenses();
+  const expenseKey = (e: { note: string; category: string; amount: number }) => `${e.note}|${e.category}|${e.amount}`;
+  const expenseMatches = new Map<string, string>();
+  for (const e of expenses) {
+    if (e.deletedAt === undefined && !expenseMatches.has(expenseKey(e))) expenseMatches.set(expenseKey(e), e.id);
   }
+  const demoExpenseKeys = MOCK_EXPENSES.map(expenseKey);
+  if (demoExpenseKeys.every((k) => expenseMatches.has(k))) {
+    for (const k of demoExpenseKeys) await permanentlyDeleteExpense(expenseMatches.get(k)!);
+  }
+
+  const people = await fetchAllPeople();
+  const personMatches = new Map<string, string>();
+  for (const p of people) {
+    if (p.deletedAt === undefined && !personMatches.has(p.name)) personMatches.set(p.name, p.id);
+  }
+  const demoPeople = MOCK_PEOPLE.filter((m) => {
+    const id = personMatches.get(m.name);
+    const p = people.find((x) => x.id === id);
+    return !!p && amountsKey(p.entries.map((x) => x.amount)) === amountsKey(m.entries.map((x) => x.amount));
+  });
+  if (demoPeople.length === MOCK_PEOPLE.length) {
+    for (const m of demoPeople) await permanentlyDeletePerson(personMatches.get(m.name)!);
+  }
+
+  try {
+    await AsyncStorage.setItem(DEMO_REMOVED_KEY, '1');
+  } catch {}
 }

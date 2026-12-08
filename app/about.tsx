@@ -1,100 +1,95 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { Icon } from '../src/components/icons';
-import { Wordmark } from '../src/components/Wordmark';
+import { DoubleRule } from '../src/components/ledger/LedgerList';
+import { ScreenHeader } from '../src/components/ledger/ScreenHeader';
+import { BrandMark } from '../src/components/Wordmark';
 import { haptics } from '../src/lib/haptics';
-import { radius, spacing, ThemeColors, useTheme } from '../src/theme';
+import { borderWidth, fontFamily, minTouchTarget, radius, spacing, textStyles, ThemeColors, useTheme } from '../src/theme';
+import { useT } from '../src/i18n';
 
 const LINKEDIN_URL = 'https://www.linkedin.com/in/abdul-rehman-khanzada-661757237';
 const EMAIL = 'khanzadaabdulrehman1@gmail.com';
 
 type Tab = 'Owner' | 'App';
 const TABS: { key: Tab; label: string }[] = [
-  { key: 'Owner', label: 'About the owner' },
-  { key: 'App', label: 'About the app' },
+  { key: 'Owner', label: 'about.tab.owner' },
+  { key: 'App', label: 'about.tab.app' },
 ];
 
 export default function About() {
+  const t = useT();
   const version = Constants.expoConfig?.version ?? '1.0.0';
   const colors = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [tab, setTab] = useState<Tab>('Owner');
+  const reduceMotion = useReducedMotion();
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
-          <Icon name="chevronleft" size={22} color={colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.title}>About</Text>
-        <View style={{ width: 22 }} />
-      </View>
+      <ScreenHeader title={t('about.title')} />
 
-      <View style={styles.tabs}>
-        {TABS.map((t) => (
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {TABS.map((tb) => (
           <Pressable
-            key={t.key}
-            style={[styles.tabBtn, tab === t.key && styles.tabBtnActive]}
+            key={tb.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === tb.key }}
+            style={[styles.tabBtn, tab === tb.key && styles.tabBtnActive]}
             onPress={() => {
               haptics.select();
-              setTab(t.key);
+              setTab(tb.key);
             }}
           >
-            <Text style={[styles.tabText, tab === t.key && styles.tabTextActive]}>{t.label}</Text>
+            <Text style={[styles.tabText, tab === tb.key && styles.tabTextActive]}>{t(tb.label)}</Text>
           </Pressable>
         ))}
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Animated.View key={tab} entering={FadeIn.duration(180)}>
+        <Animated.View key={tab} entering={reduceMotion ? undefined : FadeIn.duration(180)}>
         {tab === 'Owner' ? (
           <View style={styles.devSection}>
             <View style={styles.ownerHeaderRow}>
               <View style={styles.photoRing}>
-                <Image source={require('../assets/developer-photo.png')} style={styles.devPhoto} />
+                <Image source={require('../assets/developer-photo.png')} style={styles.devPhoto} accessibilityIgnoresInvertColors />
               </View>
 
               <View style={styles.ownerHeaderInfo}>
                 <Text style={styles.devName}>Abdul Rehman</Text>
                 <View style={styles.creatorBadge}>
-                  <Icon name="check" size={12} color="#FFFFFF" />
-                  <Text style={styles.creatorBadgeText}>Creator of TabKeep</Text>
+                  <Icon name="check" size={12} color={colors.onBrand} />
+                  <Text style={styles.creatorBadgeText}>{t('about.creator')}</Text>
                 </View>
-                <Text style={styles.devTagline}>Full-Stack Developer · 3+ Years Experience</Text>
+                <Text style={styles.devTagline}>{t('about.tagline')}</Text>
               </View>
             </View>
 
-            <Text style={styles.devBio}>
-              I design and build TabKeep end-to-end — from the offline-first data layer to the
-              on-device OCR pipeline. Over 3+ years I&apos;ve shipped real products for startups
-              and founders using React, Next.js, Angular, and Node.js, with AI integrations,
-              automations, and cross-platform mobile apps.
-            </Text>
+            <Text style={styles.devBio}>{t('about.bio')}</Text>
 
             <View style={styles.linkRow}>
-              <Pressable style={styles.linkButton} onPress={() => Linking.openURL(LINKEDIN_URL)}>
-                <Icon name="link" size={15} color={colors.textPrimary} />
+              <Pressable style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]} onPress={() => Linking.openURL(LINKEDIN_URL)} accessibilityRole="link">
+                <Icon name="link" size={16} color={colors.brand} />
                 <Text style={styles.linkButtonText}>LinkedIn</Text>
               </Pressable>
-              <Pressable style={styles.linkButton} onPress={() => Linking.openURL(`mailto:${EMAIL}`)}>
-                <Icon name="mail" size={15} color={colors.textPrimary} />
-                <Text style={styles.linkButtonText}>Email</Text>
+              <Pressable style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]} onPress={() => Linking.openURL(`mailto:${EMAIL}`)} accessibilityRole="link">
+                <Icon name="mail" size={16} color={colors.brand} />
+                <Text style={styles.linkButtonText}>{t('auth.email')}</Text>
               </Pressable>
             </View>
           </View>
         ) : (
           <View style={styles.appSection}>
-            <Wordmark size={48} />
-            <Text style={styles.version}>Version {version}</Text>
-            <Text style={styles.body}>
-              TabKeep is an offline-first expense tracker and personal khata (lending ledger),
-              with on-device receipt scanning — no data leaves your phone unless you explicitly
-              sync.
-            </Text>
+            <BrandMark size={72} />
+            <Text style={styles.appName}>TabKeep</Text>
+            <Text style={styles.version}>{t('about.version', { version })}</Text>
+            <View style={styles.ruleWrap}>
+              <DoubleRule />
+            </View>
+            <Text style={styles.body}>{t('about.description')}</Text>
           </View>
         )}
         </Animated.View>
@@ -107,65 +102,65 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: colors.bgPrimary,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm + 2,
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: 'Inter_600SemiBold',
+      backgroundColor: colors.paper,
     },
     tabs: {
       flexDirection: 'row',
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.full,
-      padding: 4,
+      backgroundColor: colors.raised,
+      borderRadius: radius.md,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
+      padding: 3,
       marginHorizontal: spacing.md,
       marginBottom: spacing.md,
     },
     tabBtn: {
       flex: 1,
-      paddingVertical: spacing.sm,
-      borderRadius: radius.full,
+      minHeight: 38,
+      borderRadius: 9,
       alignItems: 'center',
+      justifyContent: 'center',
     },
     tabBtnActive: {
-      backgroundColor: colors.bgElevated,
+      backgroundColor: colors.surface,
+      boxShadow: `0 1px 0 ${colors.keyEdge}`,
     },
     tabText: {
       color: colors.textSecondary,
-      fontSize: 13,
+      fontSize: 14.5,
+      fontFamily: fontFamily.bodyMedium,
     },
     tabTextActive: {
       color: colors.textPrimary,
-      fontFamily: 'Inter_600SemiBold',
+      fontFamily: fontFamily.bodySemiBold,
     },
     content: {
       flexGrow: 1,
-      paddingHorizontal: spacing.xl,
+      paddingHorizontal: spacing.md,
       paddingBottom: spacing.xl,
     },
     devSection: {
-      paddingTop: spacing.sm,
+      padding: spacing.md,
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
     },
     ownerHeaderRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
+      paddingBottom: spacing.md,
       marginBottom: spacing.md,
+      borderBottomWidth: borderWidth.hairline,
+      borderBottomColor: colors.ruleSoft,
     },
     photoRing: {
       width: 84,
       height: 84,
       borderRadius: radius.full,
-      borderWidth: 2.5,
-      borderColor: colors.info,
+      borderWidth: 2,
+      borderColor: colors.brand,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -176,38 +171,39 @@ const createStyles = (colors: ThemeColors) =>
     },
     ownerHeaderInfo: {
       flex: 1,
-      gap: 5,
+      gap: 6,
     },
     devName: {
       color: colors.textPrimary,
-      fontSize: 19,
-      fontFamily: 'Inter_700Bold',
+      fontSize: 21,
+      lineHeight: 24,
+      fontFamily: fontFamily.headingBold,
     },
     creatorBadge: {
       flexDirection: 'row',
       alignItems: 'center',
       alignSelf: 'flex-start',
       gap: 5,
-      backgroundColor: colors.info,
+      backgroundColor: colors.brand,
       borderRadius: radius.full,
       paddingVertical: 4,
       paddingHorizontal: spacing.sm + 2,
     },
     creatorBadgeText: {
-      color: '#FFFFFF',
-      fontSize: 11.5,
-      fontFamily: 'Inter_600SemiBold',
+      color: colors.onBrand,
+      fontSize: 13,
+      fontFamily: fontFamily.bodySemiBold,
     },
     devTagline: {
-      color: colors.textSecondary,
-      fontSize: 12.5,
-      fontFamily: 'Inter_500Medium',
+      ...textStyles.caption,
+      fontSize: 13.5,
+      color: colors.textTertiary,
     },
     devBio: {
+      ...textStyles.body,
+      fontSize: 15,
+      lineHeight: 21,
       color: colors.textSecondary,
-      fontSize: 13.5,
-      textAlign: 'left',
-      lineHeight: 20,
       marginBottom: spacing.md,
     },
     linkRow: {
@@ -215,35 +211,51 @@ const createStyles = (colors: ThemeColors) =>
       gap: spacing.sm,
     },
     linkButton: {
+      flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.xs,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.full,
-      paddingVertical: spacing.sm,
-      paddingHorizontal: spacing.md,
+      justifyContent: 'center',
+      gap: spacing.sm,
+      minHeight: minTouchTarget + 4,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
+      borderRadius: radius.md,
+      backgroundColor: colors.paper,
+      boxShadow: `0 2px 0 ${colors.keyEdge}`,
+    },
+    pressed: {
+      transform: [{ translateY: 2 }],
+      boxShadow: 'none',
     },
     linkButtonText: {
       color: colors.textPrimary,
-      fontSize: 13.5,
-      fontFamily: 'Inter_500Medium',
+      fontSize: 15,
+      fontFamily: fontFamily.bodySemiBold,
     },
     appSection: {
       alignItems: 'center',
       justifyContent: 'center',
       paddingTop: spacing.xxl,
-      gap: spacing.sm + 2,
+      gap: spacing.sm,
+    },
+    appName: {
+      ...textStyles.screenTitle,
+      color: colors.textPrimary,
+      marginTop: spacing.sm,
     },
     version: {
-      color: colors.textSecondary,
-      fontSize: 13,
+      ...textStyles.meta,
+      color: colors.textTertiary,
+    },
+    ruleWrap: {
+      alignSelf: 'stretch',
+      marginVertical: spacing.md,
     },
     body: {
+      ...textStyles.body,
+      fontSize: 15,
+      lineHeight: 21,
       color: colors.textSecondary,
-      fontSize: 13.5,
       textAlign: 'center',
-      lineHeight: 20,
-      marginTop: spacing.sm,
     },
   });

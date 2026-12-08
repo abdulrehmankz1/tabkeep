@@ -6,6 +6,7 @@ export interface MockExpense {
   time: string;
   dateGroup: string;
   date: string; // ISO yyyy-mm-dd
+  occurredAt?: number;
   amount: number;
   color: string;
   icon: IconName;
@@ -29,5 +30,3 @@ export const MOCK_EXPENSES: MockExpense[] = [
   { id: '11', note: 'Petrol', time: '6:10 PM', dateGroup: '15 Jun', date: '2026-06-15', amount: -140000, color: '#F97316', icon: 'truck', category: 'Transport' },
   { id: '12', note: 'Coffee with Ali', time: '2:30 PM', dateGroup: '10 Jun', date: '2026-06-10', amount: -55000, color: '#8B5CF6', icon: 'coffee', category: 'Food' },
 ];
-
-export const CATEGORY_NAMES = ['All', 'Food', 'Rent', 'Bills', 'Transport'];

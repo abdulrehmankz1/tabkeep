@@ -1,28 +1,42 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useT } from '../../src/i18n';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorState } from '../../src/components/ErrorState';
 import { Icon } from '../../src/components/icons';
+import { useTodayKey } from '../../src/components/home/useTodayKey';
+import { MarginRule, Money } from '../../src/components/people/ledger';
+import { lastActivityLabel } from '../../src/components/people/personStats';
+import { PersonRow } from '../../src/components/people/PersonRow';
+import { PressableScale } from '../../src/components/people/PressableScale';
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
-import { avatarColorFromName, initialsFromName } from '../../src/lib/avatarColor';
-import { calculateBalance, isSettled } from '../../src/lib/balance';
+import { calculateBalance } from '../../src/lib/balance';
+import { haptics } from '../../src/lib/haptics';
 import { formatAmount } from '../../src/lib/money';
 import { safePush } from '../../src/lib/navGuard';
 import { useMockRefresh } from '../../src/lib/useMockRefresh';
 import { confirmMoveToBinPerson, usePeopleStore } from '../../src/store/usePeopleStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
-import { radius, spacing, ThemeColors, useTheme } from '../../src/theme';
+import { useShareStore } from '../../src/store/useShareStore';
+import { fontFamily, radius, spacing, textStyles, ThemeColors, useTheme } from '../../src/theme';
 
 type Status = 'loading' | 'success' | 'error';
 
 export default function People() {
+  const t = useT();
+  const todayKey = useTodayKey();
   const allPeople = usePeopleStore((s) => s.people);
   useSettingsStore((s) => s.currencyCode);
   const colors = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [query, setQuery] = useState('');
+  const shares = useShareStore((s) => s.shares);
+  useEffect(() => {
+    useShareStore.getState().startPolling();
+    return () => useShareStore.getState().stopPolling();
+  }, []);
   const [status, setStatus] = useState<Status>('loading');
   const { refreshing, onRefresh } = useMockRefresh();
 
@@ -56,12 +70,18 @@ export default function People() {
     [balances, query],
   );
 
+  const title = (
+    <Text style={styles.title} accessibilityRole="header">
+      {t('people.title')}
+    </Text>
+  );
+
   if (status === 'loading') {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
         <View style={styles.list}>
-          <Text style={styles.title}>People</Text>
-          <LoadingSkeleton rows={5} rowHeight={58} />
+          {title}
+          <LoadingSkeleton rows={5} rowHeight={60} />
         </View>
       </SafeAreaView>
     );
@@ -70,8 +90,8 @@ export default function People() {
   if (status === 'error') {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
-        <Text style={[styles.title, styles.list]}>People</Text>
-        <ErrorState body="We couldn't load your people list." onRetry={retry} />
+        <View style={styles.list}>{title}</View>
+        <ErrorState body={t('people.loadError')} onRetry={retry} />
       </SafeAreaView>
     );
   }
@@ -79,17 +99,19 @@ export default function People() {
   if (balances.length === 0) {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
-        <Text style={[styles.title, styles.list]}>People</Text>
+        <View style={styles.list}>{title}</View>
         <EmptyState
           icon="users"
-          title="No one added yet"
-          body="Add a person to start keeping a khata with them."
-          ctaLabel="Add person"
+          title={t('people.empty.title')}
+          body={t('people.empty.body')}
+          ctaLabel={t('people.empty.cta')}
           onPress={() => safePush('/add-person')}
         />
       </SafeAreaView>
     );
   }
+
+  const lastIndex = filtered.length - 1;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -97,72 +119,86 @@ export default function People() {
         data={filtered}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.textSecondary}
-          />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.textSecondary} />
         }
         ListHeaderComponent={
           <>
-            <Text style={styles.title}>People</Text>
-            <View style={styles.summaryRow}>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryLabel}>You&apos;ll receive</Text>
-                <Text style={[styles.summaryAmount, { color: colors.moneyIn }]}>
-                  {formatAmount(youllReceive)}
-                </Text>
+            {title}
+            <View style={styles.duo}>
+              <View
+                style={styles.duoCell}
+                accessible
+                accessibilityLabel={`${t('people.willReceive')} ${formatAmount(youllReceive)}`}
+              >
+                <Text style={styles.label}>{t('people.willReceive')}</Text>
+                <Money paisas={youllReceive} size={24} color={colors.moneyIn} style={styles.duoValue} />
               </View>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryLabel}>You&apos;ll pay</Text>
-                <Text style={[styles.summaryAmount, { color: colors.moneyOut }]}>
-                  {formatAmount(youllPay)}
-                </Text>
+              <MarginRule />
+              <View
+                style={styles.duoCell}
+                accessible
+                accessibilityLabel={`${t('people.willPay')} ${formatAmount(youllPay)}`}
+              >
+                <Text style={styles.label}>{t('people.willPay')}</Text>
+                <Money paisas={youllPay} size={24} color={colors.moneyOut} style={styles.duoValue} />
               </View>
             </View>
             <View style={styles.searchBar}>
-              <Icon name="search" size={16} color={colors.textSecondary} />
+              <Icon name="search" size={18} color={colors.textTertiary} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Search people"
-                placeholderTextColor={colors.textSecondary}
+                placeholder={t('people.search')}
+                placeholderTextColor={colors.textTertiary}
                 style={styles.searchInput}
+                accessibilityLabel={t('people.search')}
+                returnKeyType="search"
               />
+              {query.length > 0 && (
+                <PressableScale
+                  style={styles.clear}
+                  onPress={() => setQuery('')}
+                  accessibilityLabel={t('people.searchClear')}
+                >
+                  <Icon name="x" size={16} color={colors.textTertiary} />
+                </PressableScale>
+              )}
             </View>
           </>
         }
         renderItem={({ item, index }) => (
-          <Animated.View entering={FadeIn.duration(220).delay(Math.min(index, 6) * 40)}>
-            <Pressable
-              style={[styles.row, index === 0 && styles.rowFirst]}
+          <Animated.View
+            entering={FadeInDown.duration(260).delay(Math.min(index, 8) * 45)}
+            style={[styles.sheetSide, index === 0 && styles.sheetTop, index === lastIndex && styles.sheetBottom]}
+          >
+            <PersonRow
+              name={item.name}
+              balance={item.balance}
+              last={index === lastIndex}
+              lastActivity={lastActivityLabel(item.entries, todayKey)}
+              liveShare={shares[item.id]}
               onPress={() => safePush(`/person/${item.id}`)}
               onLongPress={() => confirmMoveToBinPerson(item.id, item.name)}
-            >
-              <View style={[styles.avatar, { backgroundColor: avatarColorFromName(item.name) }]}>
-                <Text style={styles.avatarText}>{initialsFromName(item.name)}</Text>
-              </View>
-              <Text style={styles.name}>{item.name}</Text>
-              {isSettled(item.balance) ? (
-                <View style={styles.settledBadge}>
-                  <Icon name="check" size={12} color={colors.textSecondary} />
-                  <Text style={styles.settled}>Settled</Text>
-                </View>
-              ) : (
-                <Text
-                  style={[
-                    styles.balance,
-                    { color: item.balance > 0 ? colors.moneyIn : colors.moneyOut },
-                  ]}
-                >
-                  {formatAmount(Math.abs(item.balance))}
-                </Text>
-              )}
-            </Pressable>
+            />
           </Animated.View>
         )}
-        ListEmptyComponent={<Text style={styles.empty}>No people found.</Text>}
+        ListEmptyComponent={<Text style={styles.empty}>{t('people.noneFound')}</Text>}
+        ListFooterComponent={
+          <PressableScale
+            style={styles.addGhost}
+            scaleTo={0.98}
+            onPress={() => {
+              haptics.tap();
+              safePush('/add-person');
+            }}
+            accessibilityLabel={t('people.empty.cta')}
+          >
+            <Icon name="plus" size={18} color={colors.brand} />
+            <Text style={styles.addGhostText}>{t('people.empty.cta')}</Text>
+          </PressableScale>
+        }
       />
     </SafeAreaView>
   );
@@ -172,105 +208,107 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: colors.bgPrimary,
+      backgroundColor: colors.paper,
     },
     list: {
-      padding: spacing.md,
-      paddingTop: spacing.lg,
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.sm + 4,
+      paddingBottom: spacing.xl,
     },
     title: {
+      ...textStyles.screenTitle,
       color: colors.textPrimary,
-      fontSize: 24,
-      fontFamily: 'Inter_600SemiBold',
-      marginBottom: spacing.md,
+      minHeight: 44,
+      textAlignVertical: 'center',
+      marginBottom: spacing.sm + 4,
     },
-    summaryRow: {
+    duo: {
       flexDirection: 'row',
-      gap: spacing.sm,
-      marginBottom: spacing.md,
-    },
-    summaryCard: {
-      flex: 1,
-      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.rule,
       borderRadius: radius.card,
-      padding: spacing.sm,
+      backgroundColor: colors.surface,
+      overflow: 'hidden',
     },
-    summaryLabel: {
-      color: colors.textSecondary,
-      fontSize: 12,
-      marginBottom: spacing.xs,
+    duoCell: {
+      flex: 1,
+      padding: spacing.md,
+      minWidth: 0,
     },
-    summaryAmount: {
-      fontSize: 19,
-      fontFamily: 'Inter_700Bold',
-      fontVariant: ['tabular-nums'],
+    duoValue: {
+      marginTop: 10,
+    },
+    label: {
+      ...textStyles.label,
+      color: colors.textTertiary,
     },
     searchBar: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      backgroundColor: colors.bgSurface,
+      height: 44,
+      paddingLeft: spacing.sm + 4,
+      marginTop: spacing.md,
+      marginBottom: spacing.sm + 4,
+      borderWidth: 1,
+      borderColor: colors.rule,
       borderRadius: radius.button,
-      paddingHorizontal: spacing.sm + 3,
-      marginBottom: spacing.sm,
+      backgroundColor: colors.raised,
     },
     searchInput: {
       flex: 1,
+      height: 44,
       color: colors.textPrimary,
-      fontSize: 14,
-      paddingVertical: spacing.sm + 3,
+      fontSize: 16,
+      fontFamily: fontFamily.body,
+      paddingVertical: 0,
     },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      paddingVertical: spacing.sm,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-    },
-    rowFirst: {
-      borderTopWidth: 0,
-    },
-    avatar: {
-      width: 40,
-      height: 40,
-      borderRadius: radius.full,
+    clear: {
+      width: 44,
+      height: 44,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    avatarText: {
-      color: '#FFFFFF',
-      fontSize: 14,
-      fontFamily: 'Inter_600SemiBold',
+    sheetSide: {
+      backgroundColor: colors.surface,
+      borderLeftWidth: 1,
+      borderRightWidth: 1,
+      borderColor: colors.rule,
+      paddingHorizontal: spacing.sm + 4,
     },
-    name: {
-      flex: 1,
-      color: colors.textPrimary,
-      fontSize: 15.5,
+    sheetTop: {
+      borderTopWidth: 1,
+      borderTopLeftRadius: radius.card,
+      borderTopRightRadius: radius.card,
+      paddingTop: spacing.xs,
     },
-    balance: {
-      fontSize: 15,
-      fontFamily: 'Inter_600SemiBold',
-      fontVariant: ['tabular-nums'],
+    sheetBottom: {
+      borderBottomWidth: 1,
+      borderBottomLeftRadius: radius.card,
+      borderBottomRightRadius: radius.card,
+      paddingBottom: spacing.xs,
     },
-    settledBadge: {
+    addGhost: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.xs,
+      justifyContent: 'center',
+      gap: spacing.sm,
+      height: 48,
+      marginTop: spacing.md,
       borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.full,
-      paddingHorizontal: 9,
-      paddingVertical: 3,
+      borderStyle: 'dashed',
+      borderColor: colors.textTertiary,
+      borderRadius: radius.button,
     },
-    settled: {
-      color: colors.textSecondary,
-      fontSize: 12,
+    addGhostText: {
+      color: colors.brand,
+      fontSize: 15,
+      fontFamily: fontFamily.bodySemiBold,
     },
     empty: {
-      color: colors.textSecondary,
-      fontSize: 13,
+      ...textStyles.body,
+      color: colors.textTertiary,
       textAlign: 'center',
-      marginTop: spacing.xl,
+      paddingVertical: spacing.lg,
     },
   });

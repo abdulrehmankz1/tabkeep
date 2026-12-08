@@ -2,14 +2,27 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CategoryPicker } from '../src/components/CategoryPicker';
 import { DatePickerSheet } from '../src/components/DatePickerSheet';
 import { Icon } from '../src/components/icons';
-import { CATEGORY_META } from '../src/lib/categoryMeta';
+import { ZoomableImage } from '../src/components/ZoomableImage';
+import { listCategoryNames } from '../src/lib/categories';
 import { formatDisplayDate } from '../src/lib/dateGroup';
+import { useT } from '../src/i18n';
+import { resolveAmount } from '../src/lib/amountExpression';
+import { showSaveError } from '../src/lib/saveError';
+import { useCustomCategories } from '../src/store/useCategoriesStore';
 import { useExpensesStore } from '../src/store/useExpensesStore';
-import { radius, spacing, ThemeColors, useTheme } from '../src/theme';
+import { getCurrentCurrency, useSettingsStore } from '../src/store/useSettingsStore';
+import { borderWidth, fontFamily, minTouchTarget, radius, spacing, textStyles, ThemeColors, useTheme } from '../src/theme';
+import { safeBack } from '../src/lib/navGuard';
 
-const ALL_CATEGORIES = ['Food', 'Rent', 'Bills', 'Transport', 'Other'];
+function normalizeAmountText(text: string): string {
+  const t = text.trim();
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) return t.replace(/,/g, '');
+  if (/^\d+,\d{1,2}$/.test(t)) return t.replace(',', '.');
+  return t;
+}
 
 export default function ReceiptReview() {
   const params = useLocalSearchParams<{
@@ -17,21 +30,23 @@ export default function ReceiptReview() {
     merchant: string;
     date: string;
     dateConfident: string;
+    amountConfident?: string;
     category: string;
     imageUri: string;
   }>();
+  useSettingsStore((s) => s.currencyCode);
+  const currencySymbol = getCurrentCurrency().symbol;
+  const t = useT();
   const colors = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const parsedCategory = ALL_CATEGORIES.includes(params.category) ? params.category : 'Other';
-  const suggestedCategories = useMemo(() => {
-    const rest = ALL_CATEGORIES.filter((c) => c !== parsedCategory);
-    return [parsedCategory, ...rest].slice(0, 3);
-  }, [parsedCategory]);
+  const customCategories = useCustomCategories();
+  const parsedCategory = listCategoryNames(customCategories).includes(params.category) ? params.category : 'Other';
 
   const [amountRaw, setAmountRaw] = useState(String(Number(params.amount) / 100 || ''));
   const [merchant, setMerchant] = useState(params.merchant || '');
-  const [date, setDate] = useState(params.date ? new Date(params.date) : new Date());
+  const [date, setDate] = useState(() => parseReceiptDate(params.date));
+  const [amountConfident, setAmountConfident] = useState(params.amountConfident !== '0' && Number(params.amount) > 0);
   const [dateConfident, setDateConfident] = useState(params.dateConfident === '1');
   const [category, setCategory] = useState(parsedCategory);
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -46,63 +61,101 @@ export default function ReceiptReview() {
   }
 
   async function handleConfirm() {
-    const paisas = Math.round(parseFloat(amountRaw) * 100);
-    if (submittingRef.current || !paisas || Number.isNaN(paisas)) return;
+    const resolved = resolveAmount(normalizeAmountText(amountRaw));
+    if (submittingRef.current || !resolved.ok) return;
+    const paisas = resolved.paisas;
     submittingRef.current = true;
-    await addExpense({
-      note: merchant.trim() || category,
-      amount: -Math.abs(paisas),
-      category,
-      occurredAt: date,
-      source: 'ocr',
-      receiptImage: params.imageUri,
-    });
-    router.dismissTo('/(tabs)');
+    try {
+      await addExpense({
+        note: merchant.trim() || category,
+        amount: -Math.abs(paisas),
+        category,
+        occurredAt: date,
+        source: 'ocr',
+        receiptImage: params.imageUri,
+      });
+      router.dismissTo('/(tabs)');
+    } catch (error) {
+      submittingRef.current = false;
+      showSaveError('expense', error);
+    }
   }
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
-          <Icon name="chevronleft" size={22} color={colors.textPrimary} />
+        <Pressable
+          onPress={() => safeBack()}
+          style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
+          accessibilityRole="button"
+          accessibilityLabel={t('categories.back')}
+        >
+          <Icon name="chevronleft" size={24} color={colors.textPrimary} strokeWidth={1.6} />
         </Pressable>
-        <Text style={styles.title}>Check the details</Text>
-        <View style={{ width: 22 }} />
+        <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>
+          {t('expenses.receipt.title')}
+        </Text>
+        <View style={styles.headerSpacer} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.amountCard}>
-          <Text style={styles.label}>Amount</Text>
+        {!!params.imageUri && (
+          <Pressable
+            style={styles.photoPreview}
+            onPress={() => setShowPhoto(true)}
+            accessibilityRole="imagebutton"
+            accessibilityLabel={t('expenses.receipt.enlarge')}
+          >
+            <Image source={{ uri: params.imageUri }} style={styles.photoThumb} resizeMode="contain" />
+            <View style={styles.photoBadge}>
+              <Icon name="image" size={14} color={colors.textPrimary} strokeWidth={1.6} />
+              <Text style={styles.photoBadgeText}>{t('expenses.receipt.enlarge')}</Text>
+            </View>
+          </Pressable>
+        )}
+
+        <View style={[styles.amountCard, !amountConfident && styles.amountCardWarn]}>
+          <Text style={[styles.label, !amountConfident && styles.labelWarn]}>
+            {t('expenses.receipt.amount')}{!amountConfident ? t('expenses.receipt.verify') : ''}
+          </Text>
           <View style={styles.amountRow}>
-            <Text style={styles.amountPrefix}>Rs.</Text>
+            <Text style={styles.amountPrefix}>{currencySymbol}</Text>
             <TextInput
               value={amountRaw}
-              onChangeText={setAmountRaw}
+              onChangeText={(value) => {
+                setAmountRaw(value);
+                setAmountConfident(true);
+              }}
               keyboardType="decimal-pad"
               placeholder="0"
-              placeholderTextColor={colors.textSecondary}
+              placeholderTextColor={colors.textTertiary}
               style={styles.amountInput}
+              accessibilityLabel={t('expenses.receipt.amount')}
             />
           </View>
         </View>
 
         <View style={styles.fieldCard}>
-          <Text style={styles.label}>Merchant</Text>
+          <Text style={styles.label}>{t('expenses.receipt.merchant')}</Text>
           <TextInput
             value={merchant}
             onChangeText={setMerchant}
-            placeholder="Merchant name"
-            placeholderTextColor={colors.textSecondary}
+            placeholder={t('expenses.receipt.merchantPlaceholder')}
+            placeholderTextColor={colors.textTertiary}
             style={styles.fieldInput}
+            accessibilityLabel={t('expenses.receipt.merchant')}
           />
         </View>
 
         <Pressable
-          style={[styles.fieldCard, !dateConfident && styles.fieldCardWarn]}
+          style={({ pressed }) => [styles.fieldCard, !dateConfident && styles.fieldCardWarn, pressed && styles.fieldCardPressed]}
           onPress={() => setShowDatePicker(true)}
+          accessibilityRole="button"
+          accessibilityLabel={t('expenses.dateA11y', { value: formatDisplayDate(date) })}
+          accessibilityHint={t('expenses.dateHint')}
         >
           <Text style={[styles.label, !dateConfident && styles.labelWarn]}>
-            Date{!dateConfident ? ' · please verify' : ''}
+            {t('expenses.receipt.date')}{!dateConfident ? t('expenses.receipt.verify') : ''}
           </Text>
           <Text style={styles.fieldValue}>{formatDisplayDate(date)}</Text>
         </Pressable>
@@ -114,48 +167,35 @@ export default function ReceiptReview() {
           onClose={() => setShowDatePicker(false)}
         />
 
-        <Text style={styles.sectionLabel}>Suggested category</Text>
+        <Text style={styles.sectionLabel}>{t('expenses.receipt.category')}</Text>
         <View style={styles.chipRow}>
-          {suggestedCategories.map((c) => {
-            const meta = CATEGORY_META[c] ?? CATEGORY_META.Other;
-            const active = category === c;
-            return (
-              <Pressable
-                key={c}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setCategory(c)}
-              >
-                <View style={[styles.chipIconWrap, { backgroundColor: meta.color }]}>
-                  <Icon name={meta.icon} size={13} color="#FFFFFF" />
-                </View>
-                <Text style={styles.chipText}>{c}</Text>
-              </Pressable>
-            );
-          })}
+          <CategoryPicker value={category} onChange={setCategory} />
         </View>
 
-        {!!params.imageUri && (
-          <Pressable style={styles.photoRow} onPress={() => setShowPhoto(true)}>
-            <View style={styles.photoIconWrap}>
-              <Icon name="receipt" size={18} color={colors.textPrimary} />
-            </View>
-            <Text style={styles.photoText}>Tap to view receipt photo</Text>
-          </Pressable>
-        )}
-
-        <Pressable style={styles.confirmButton} onPress={handleConfirm}>
-          <Text style={styles.confirmButtonText}>Confirm & save</Text>
+        <View style={{ height: spacing.sm }} />
+        <Pressable
+          style={({ pressed }) => [styles.confirmButton, pressed && styles.confirmButtonPressed]}
+          onPress={handleConfirm}
+          accessibilityRole="button"
+          accessibilityLabel={t('expenses.receipt.confirm')}
+        >
+          <Text style={styles.confirmButtonText}>{t('expenses.receipt.confirm')}</Text>
         </Pressable>
       </ScrollView>
 
       <Modal visible={showPhoto} transparent animationType="fade" onRequestClose={() => setShowPhoto(false)}>
         <View style={styles.photoOverlay}>
-          <Pressable style={styles.photoClose} onPress={() => setShowPhoto(false)} hitSlop={10}>
-            <Icon name="x" size={22} color="#FFFFFF" />
-          </Pressable>
           {!!params.imageUri && (
-            <Image source={{ uri: params.imageUri }} style={styles.photoFull} resizeMode="contain" />
+            <ZoomableImage uri={params.imageUri} style={styles.photoFull} showHint />
           )}
+          <Pressable
+            style={styles.photoClose}
+            onPress={() => setShowPhoto(false)}
+            accessibilityRole="button"
+            accessibilityLabel={t('expenses.close')}
+          >
+            <Icon name="x" size={22} color={colors.textPrimary} strokeWidth={1.6} />
+          </Pressable>
         </View>
       </Modal>
     </SafeAreaView>
@@ -166,147 +206,166 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: colors.bgPrimary,
+      backgroundColor: colors.paper,
     },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm + 2,
+      paddingHorizontal: spacing.sm,
+      minHeight: 52,
+    },
+    iconButton: {
+      width: minTouchTarget,
+      height: minTouchTarget,
+      borderRadius: radius.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    iconButtonPressed: {
+      backgroundColor: colors.raised,
+    },
+    headerSpacer: {
+      width: minTouchTarget,
     },
     title: {
+      ...textStyles.sheetTitle,
       color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: 'Inter_600SemiBold',
+      flexShrink: 1,
     },
     content: {
       padding: spacing.md,
       paddingBottom: spacing.xl,
     },
     amountCard: {
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.card,
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
       padding: spacing.md,
       alignItems: 'center',
-      marginBottom: spacing.sm + 2,
+      marginBottom: spacing.sm + 4,
     },
     label: {
-      color: colors.textSecondary,
-      fontSize: 11.5,
-      marginBottom: spacing.xs,
+      ...textStyles.label,
+      color: colors.textTertiary,
+      marginBottom: spacing.xs + 2,
+    },
+    amountCardWarn: {
+      borderColor: colors.foil,
+      backgroundColor: colors.foilSoft,
     },
     labelWarn: {
-      color: colors.warning,
+      color: colors.foil,
     },
     amountRow: {
       flexDirection: 'row',
       alignItems: 'baseline',
-      gap: 6,
+      gap: spacing.xs + 2,
     },
     amountPrefix: {
-      color: colors.textPrimary,
-      fontSize: 22,
-      fontFamily: 'Inter_700Bold',
+      ...textStyles.currencyPrefix,
+      fontSize: 17,
+      color: colors.textTertiary,
     },
     amountInput: {
+      ...textStyles.heroAmount,
+      fontSize: 34,
+      lineHeight: 42,
       color: colors.textPrimary,
-      fontSize: 30,
-      fontFamily: 'Inter_700Bold',
       minWidth: 60,
       padding: 0,
-      fontVariant: ['tabular-nums'],
     },
     fieldCard: {
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.card,
-      padding: spacing.sm + 5,
-      marginBottom: spacing.sm + 2,
-      borderWidth: 1,
-      borderColor: 'transparent',
+      backgroundColor: colors.surface,
+      borderRadius: radius.md,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
+      paddingHorizontal: spacing.sm + 4,
+      paddingVertical: spacing.sm + 2,
+      marginBottom: spacing.sm + 4,
+      minHeight: 64,
+      justifyContent: 'center',
     },
     fieldCardWarn: {
-      borderColor: colors.warning,
+      borderColor: colors.foil,
+      backgroundColor: colors.foilSoft,
+    },
+    fieldCardPressed: {
+      backgroundColor: colors.raised,
     },
     fieldInput: {
       color: colors.textPrimary,
-      fontSize: 15,
+      fontSize: 16,
+      fontFamily: fontFamily.bodyMedium,
       padding: 0,
+      minHeight: 24,
     },
     fieldValue: {
+      ...textStyles.numeric,
       color: colors.textPrimary,
-      fontSize: 15,
     },
     sectionLabel: {
-      color: colors.textSecondary,
-      fontSize: 12.5,
-      marginBottom: spacing.sm,
+      ...textStyles.label,
+      color: colors.textTertiary,
+      marginTop: spacing.xs,
+      marginBottom: spacing.xs,
     },
     chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
       marginBottom: spacing.md,
     },
-    chip: {
+    photoPreview: {
+      height: 180,
+      borderRadius: radius.lg,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
+      backgroundColor: colors.raised,
+      overflow: 'hidden',
+      marginBottom: spacing.sm + 4,
+    },
+    photoThumb: {
+      width: '100%',
+      height: '100%',
+    },
+    photoBadge: {
+      position: 'absolute',
+      right: spacing.sm,
+      bottom: spacing.sm,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.xs,
+      gap: spacing.xs + 2,
+      backgroundColor: colors.surface,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
       borderRadius: radius.full,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingVertical: 6,
-      paddingHorizontal: spacing.sm + 3,
+      paddingHorizontal: spacing.sm + 2,
+      paddingVertical: spacing.xs + 1,
     },
-    chipActive: {
-      borderColor: colors.textPrimary,
-    },
-    chipIconWrap: {
-      width: 20,
-      height: 20,
-      borderRadius: radius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    chipText: {
+    photoBadgeText: {
+      ...textStyles.caption,
+      fontFamily: fontFamily.bodyMedium,
       color: colors.textPrimary,
-      fontSize: 13.5,
-    },
-    photoRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm + 2,
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.card,
-      padding: spacing.sm + 2,
-      marginBottom: spacing.lg,
-    },
-    photoIconWrap: {
-      width: 44,
-      height: 44,
-      borderRadius: radius.button,
-      backgroundColor: colors.bgElevated,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    photoText: {
-      color: colors.textSecondary,
-      fontSize: 13,
     },
     confirmButton: {
-      backgroundColor: colors.accent,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 7,
+      backgroundColor: colors.brand,
+      borderRadius: radius.md,
+      height: 52,
       alignItems: 'center',
+      justifyContent: 'center',
+      boxShadow: `0 3px 0 ${colors.pressEdge}`,
+    },
+    confirmButtonPressed: {
+      transform: [{ translateY: 3 }],
+      boxShadow: 'none',
     },
     confirmButtonText: {
-      color: colors.bgPrimary,
-      fontSize: 15,
-      fontFamily: 'Inter_600SemiBold',
+      ...textStyles.button,
+      fontSize: 17,
+      color: colors.onBrand,
     },
     photoOverlay: {
       flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.92)',
+      backgroundColor: colors.paper,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -314,10 +373,12 @@ const createStyles = (colors: ThemeColors) =>
       position: 'absolute',
       top: 50,
       right: spacing.md,
-      width: 36,
-      height: 36,
+      width: minTouchTarget,
+      height: minTouchTarget,
       borderRadius: radius.full,
-      backgroundColor: 'rgba(255,255,255,0.15)',
+      backgroundColor: colors.surface,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.rule,
       alignItems: 'center',
       justifyContent: 'center',
       zIndex: 1,
@@ -327,3 +388,10 @@ const createStyles = (colors: ThemeColors) =>
       height: '80%',
     },
   });
+
+function parseReceiptDate(value?: string): Date {
+  const now = new Date();
+  const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return now;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), now.getHours(), now.getMinutes());
+}

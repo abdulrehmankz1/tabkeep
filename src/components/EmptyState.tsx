@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { radius, spacing, ThemeColors, useTheme } from '../theme';
+import { borderWidth, radius, spacing, textStyles, ThemeColors, useTheme } from '../theme';
 import { Icon, IconName } from './icons';
 
 interface EmptyStateProps {
@@ -18,11 +18,15 @@ export function EmptyState({ icon, title, body, ctaLabel, onPress }: EmptyStateP
   return (
     <View style={styles.wrap}>
       <View style={styles.iconCircle}>
-        <Icon name={icon} size={28} color={colors.textSecondary} />
+        <Icon name={icon} size={28} color={colors.textSecondary} strokeWidth={1.6} />
       </View>
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.body}>{body}</Text>
-      <Pressable style={styles.cta} onPress={onPress}>
+      <Pressable
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.cta, pressed && styles.pressed]}
+        onPress={onPress}
+      >
         <Text style={styles.ctaText}>{ctaLabel}</Text>
       </Pressable>
     </View>
@@ -35,37 +39,47 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       paddingHorizontal: spacing.xl,
       paddingTop: spacing.xxl + spacing.lg,
-      gap: spacing.sm + 2,
+      gap: spacing.sm + 4,
     },
     iconCircle: {
       width: 64,
       height: 64,
-      borderRadius: radius.full,
-      backgroundColor: colors.bgSurface,
+      borderRadius: radius.lg,
       alignItems: 'center',
       justifyContent: 'center',
+      marginBottom: spacing.xs,
+      backgroundColor: colors.bgSurfaceAlt,
+      borderWidth: borderWidth.strong,
+      borderStyle: 'dashed',
+      borderColor: colors.textTertiary,
     },
     title: {
+      ...textStyles.title,
       color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: 'Inter_600SemiBold',
+      textAlign: 'center',
     },
     body: {
+      ...textStyles.body,
+      fontSize: 15,
+      lineHeight: 20,
       color: colors.textSecondary,
-      fontSize: 13,
       textAlign: 'center',
-      lineHeight: 19,
+    },
+    pressed: {
+      transform: [{ translateY: 2 }],
+      boxShadow: 'none',
     },
     cta: {
-      backgroundColor: colors.accent,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 3,
+      minHeight: 48,
+      justifyContent: 'center',
+      backgroundColor: colors.brand,
+      borderRadius: radius.md,
       paddingHorizontal: spacing.lg,
-      marginTop: spacing.xs,
+      marginTop: spacing.sm,
+      boxShadow: `0 3px 0 ${colors.pressEdge}`,
     },
     ctaText: {
-      color: colors.bgPrimary,
-      fontSize: 14.5,
-      fontFamily: 'Inter_600SemiBold',
+      ...textStyles.button,
+      color: colors.onBrand,
     },
   });
