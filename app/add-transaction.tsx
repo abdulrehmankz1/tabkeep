@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -11,87 +11,211 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AmountDisplay } from '../src/components/AmountDisplay';
 import { DatePickerSheet } from '../src/components/DatePickerSheet';
+import { ExpressionAmount } from '../src/components/ExpressionAmount';
+import { Icon } from '../src/components/icons';
+import { parseEditDefaults, parseEntryIdParam } from '../src/components/people/entryActions';
 import { NumericKeypad } from '../src/components/NumericKeypad';
+import { KeyButton } from '../src/components/people/KeyButton';
+import { MarginRule } from '../src/components/people/ledger';
+import { PressableScale } from '../src/components/people/PressableScale';
 import { TimePickerSheet } from '../src/components/TimePickerSheet';
-import { applyKey, rawToPaisas } from '../src/lib/amountInput';
+import { applyExpressionKey, resolveAmount } from '../src/lib/amountExpression';
+import { paisasToRaw } from '../src/lib/amountInput';
 import { formatDisplayDate, formatDisplayTime } from '../src/lib/dateGroup';
+import { useLanguage, useT } from '../src/i18n';
 import { haptics } from '../src/lib/haptics';
+import { showSaveError } from '../src/lib/saveError';
+import { useDialogStore } from '../src/store/useDialogStore';
 import { usePeopleStore } from '../src/store/usePeopleStore';
-import { radius, spacing, ThemeColors, useTheme } from '../src/theme';
+import { fontFamily, radius, spacing, textStyles, ThemeColors, useTheme } from '../src/theme';
+import { safeBack } from '../src/lib/navGuard';
 
 export default function AddTransaction() {
-  const { personId, direction, amount: prefillAmount } = useLocalSearchParams<{
+  const params = useLocalSearchParams<{
     personId: string;
     direction: 'gave' | 'received';
     amount?: string;
+    entryId?: string;
   }>();
+  const { personId, direction, amount: prefillAmount } = params;
+  const entryId = parseEntryIdParam(params.entryId);
+  const isEdit = !!entryId;
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const t = useT();
   const colors = useTheme();
+  const language = useLanguage();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const person = usePeopleStore((s) => s.people.find((p) => p.id === personId));
   const addEntry = usePeopleStore((s) => s.addEntry);
+  const updateEntry = usePeopleStore((s) => s.updateEntry);
+  const editDefaults = useMemo(
+    () => (isEdit ? parseEditDefaults(person?.entries.find((e) => e.id === entryId)) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isEdit, entryId, personId],
+  );
 
-  const [raw, setRaw] = useState(prefillAmount ? String(Number(prefillAmount) / 100) : '');
-  const [note, setNote] = useState('');
-  const [date, setDate] = useState(new Date());
+  const [expression, setExpression] = useState(() => {
+    if (editDefaults) return paisasToRaw(editDefaults.amount);
+    const prefill = Number(prefillAmount);
+    return prefillAmount && Number.isFinite(prefill) && prefill > 0 ? paisasToRaw(prefill) : '';
+  });
+  const [shakeKey, setShakeKey] = useState(0);
+  const resolution = useMemo(() => resolveAmount(expression), [expression]);
+  const [note, setNote] = useState(editDefaults?.note ?? '');
+  const [noteFocused, setNoteFocused] = useState(false);
+  const [date, setDate] = useState(() => editDefaults?.date ?? new Date());
+  const [editDirection, setEditDirection] = useState<'gave' | 'received'>(editDefaults?.direction ?? 'gave');
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const submittingRef = useRef(false);
 
-  const isGave = direction === 'gave';
+  const isGave = isEdit ? editDirection === 'gave' : direction === 'gave';
   const tintColor = isGave ? colors.moneyOut : colors.moneyIn;
+  const tintSoft = isGave ? colors.moneyOutSoft : colors.moneyInSoft;
 
   function handleKeyPress(key: string) {
-    setRaw((prev) => applyKey(prev, key));
+    setExpression((prev) => applyExpressionKey(prev, key));
   }
 
   async function handleSave() {
     if (!person || submittingRef.current) return;
+    if (!resolution.ok) {
+      haptics.warning();
+      setShakeKey((k) => k + 1);
+      return;
+    }
+    if (isEdit && !editDefaults) return;
     submittingRef.current = true;
-    haptics.success();
-    await addEntry(person.id, {
-      amount: rawToPaisas(raw),
-      direction: isGave ? 'gave' : 'received',
-      note: note || undefined,
-      occurredAt: date,
-    });
-    router.back();
+    try {
+      if (isEdit && entryId) {
+        await updateEntry(person.id, entryId, {
+          amount: resolution.paisas,
+          direction: isGave ? 'gave' : 'received',
+          note: note.trim() || undefined,
+          occurredAt: date.getTime(),
+        });
+      } else {
+        await addEntry(person.id, {
+          amount: resolution.paisas,
+          direction: isGave ? 'gave' : 'received',
+          note: note || undefined,
+          occurredAt: date,
+        });
+      }
+      haptics.success();
+      safeBack();
+    } catch (error) {
+      submittingRef.current = false;
+      showSaveError('entry', error);
+    }
   }
 
+  const missingEntry = isEdit && !!person && !editDefaults;
+  useEffect(() => {
+    if (!missingEntry) return;
+    useDialogStore.getState().show({
+      title: t('people.entry.notFound'),
+      message: '',
+      confirmText: t('common.ok'),
+      onConfirm: () => safeBack(),
+      onCancel: () => safeBack(),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missingEntry]);
+
   return (
-    <KeyboardAvoidingView
-      style={styles.overlay}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <Pressable style={styles.overlayBackdrop} onPress={() => router.back()} />
-      <View style={[styles.sheet, { maxHeight: windowHeight * 0.9 }]}>
+    <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <Pressable
+        style={styles.overlayBackdrop}
+        onPress={() => safeBack()}
+        accessibilityRole="button"
+        accessibilityLabel={t('people.sheet.close')}
+      />
+      <View style={[styles.sheet, { maxHeight: windowHeight * 0.92 }]}>
         <View style={styles.handle} />
-        <View style={[styles.content, { paddingBottom: spacing.lg + insets.bottom }]}>
-          <Text style={[styles.directionLabel, { color: tintColor }]}>
-            {isGave ? 'You gave' : 'You got'} &middot; {person?.name ?? ''}
+        <View style={styles.head}>
+          <Pressable
+            style={[styles.directionPill, { backgroundColor: tintSoft }]}
+            disabled={!isEdit}
+            onPress={() => {
+              haptics.select();
+              setEditDirection((d) => (d === 'gave' ? 'received' : 'gave'));
+            }}
+            accessibilityRole={isEdit ? 'button' : undefined}
+            accessibilityLabel={
+              isEdit
+                ? t('people.tx.switchDirectionA11y', { what: isGave ? t('people.gave') : t('people.got') })
+                : undefined
+            }
+            hitSlop={{ top: 6, bottom: 6 }}
+          >
+            <Icon name={isGave ? 'arrowup' : 'arrowdown'} size={16} color={tintColor} />
+            <Text style={[styles.directionText, { color: tintColor }]} numberOfLines={1}>
+              {isGave ? t('people.gave') : t('people.got')}
+            </Text>
+          </Pressable>
+          <Text style={styles.personName} numberOfLines={1} accessibilityRole="header">
+            {isEdit ? `${t('people.tx.editTitle')} · ` : ''}
+            {person?.name ?? ''}
           </Text>
-          <AmountDisplay paisas={rawToPaisas(raw)} />
+          <PressableScale
+            style={styles.close}
+            onPress={() => safeBack()}
+            accessibilityLabel={t('people.sheet.close')}
+          >
+            <Icon name="x" size={22} color={colors.textSecondary} />
+          </PressableScale>
+        </View>
+
+        <View style={[styles.content, { paddingBottom: spacing.md + insets.bottom }]}>
+          <View style={styles.display}>
+            <ExpressionAmount expression={expression} shakeKey={shakeKey} />
+          </View>
+          <MarginRule vertical={false} />
 
           <TextInput
+            maxLength={200}
             value={note}
             onChangeText={setNote}
-            placeholder="What for? (optional)"
-            placeholderTextColor={colors.textSecondary}
-            style={styles.noteInput}
+            placeholder={t('people.tx.note')}
+            placeholderTextColor={colors.textTertiary}
+            style={[styles.noteInput, noteFocused && styles.noteFocused]}
+            onFocus={() => setNoteFocused(true)}
+            onBlur={() => setNoteFocused(false)}
+            accessibilityLabel={t('people.tx.note')}
           />
 
           <View style={styles.dateTimeRow}>
-            <Pressable style={[styles.row, styles.dateTimeCell]} onPress={() => setShowDatePicker(true)}>
-              <Text style={styles.rowLabel}>Date</Text>
-              <Text style={styles.rowValue}>{formatDisplayDate(date)}</Text>
-            </Pressable>
-            <Pressable style={[styles.row, styles.dateTimeCell]} onPress={() => setShowTimePicker(true)}>
-              <Text style={styles.rowLabel}>Time</Text>
-              <Text style={styles.rowValue}>{formatDisplayTime(date)}</Text>
-            </Pressable>
+            <PressableScale
+              style={styles.pill}
+              scaleTo={0.97}
+              onPress={() => {
+                haptics.select();
+                setShowDatePicker(true);
+              }}
+              accessibilityLabel={`${t('people.tx.date')}, ${formatDisplayDate(date, language)}`}
+            >
+              <Icon name="calendar" size={18} color={colors.textTertiary} />
+              <Text style={styles.pillValue} numberOfLines={1}>
+                {formatDisplayDate(date, language)}
+              </Text>
+            </PressableScale>
+            <PressableScale
+              style={styles.pill}
+              scaleTo={0.97}
+              onPress={() => {
+                haptics.select();
+                setShowTimePicker(true);
+              }}
+              accessibilityLabel={`${t('people.tx.time')}, ${formatDisplayTime(date)}`}
+            >
+              <Icon name="clock" size={18} color={colors.textTertiary} />
+              <Text style={[styles.pillValue, styles.pillMono]} numberOfLines={1}>
+                {formatDisplayTime(date)}
+              </Text>
+            </PressableScale>
           </View>
 
           <DatePickerSheet
@@ -109,12 +233,16 @@ export default function AddTransaction() {
 
           <NumericKeypad onKeyPress={handleKeyPress} />
 
-          <Pressable
-            style={[styles.saveButton, { borderColor: tintColor }]}
+          <KeyButton
+            style={styles.saveWrap}
+            face={[styles.saveButton, { backgroundColor: tintColor }, !resolution.ok && styles.saveButtonDisabled]}
+            edgeColor={colors.pressEdge}
             onPress={handleSave}
+            accessibilityLabel={isEdit ? t('people.tx.saveChangesA11y') : t('people.tx.saveA11y')}
+            accessibilityState={{ disabled: !resolution.ok }}
           >
-            <Text style={[styles.saveButtonText, { color: tintColor }]}>Save</Text>
-          </Pressable>
+            <Text style={styles.saveButtonText}>{isEdit ? t('people.tx.saveChanges') : t('people.tx.save')}</Text>
+          </KeyButton>
         </View>
       </View>
     </KeyboardAvoidingView>
@@ -131,70 +259,116 @@ const createStyles = (colors: ThemeColors) =>
       ...StyleSheet.absoluteFill,
     },
     sheet: {
-      backgroundColor: colors.bgSurface,
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
+      backgroundColor: colors.paper,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      borderTopWidth: 1,
+      borderColor: colors.rule,
     },
     handle: {
-      width: 36,
+      width: 40,
       height: 4,
       borderRadius: radius.full,
-      backgroundColor: colors.border,
+      backgroundColor: colors.rule,
       alignSelf: 'center',
-      marginTop: 10,
-      marginBottom: 6,
+      marginTop: spacing.sm,
+    },
+    head: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm + 2,
+      minHeight: 52,
+      paddingLeft: spacing.md,
+      paddingRight: spacing.xs + 2,
+    },
+    directionPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs + 2,
+      height: 32,
+      paddingHorizontal: spacing.sm + 4,
+      borderRadius: radius.full,
+    },
+    directionText: {
+      ...textStyles.label,
+      fontSize: 13,
+    },
+    personName: {
+      ...textStyles.sheetTitle,
+      color: colors.textPrimary,
+      flex: 1,
+    },
+    close: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.full,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     content: {
-      padding: spacing.md,
-      paddingTop: spacing.sm,
+      paddingHorizontal: spacing.md,
       gap: spacing.sm + 2,
     },
-    directionLabel: {
-      fontSize: 13,
-      fontFamily: 'Inter_600SemiBold',
-      textAlign: 'center',
+    display: {
+      minHeight: 84,
+      justifyContent: 'flex-end',
+      paddingTop: spacing.xs,
+      paddingBottom: spacing.sm,
+      marginBottom: -spacing.sm - 2,
     },
     noteInput: {
-      backgroundColor: colors.bgElevated,
+      height: 44,
+      paddingHorizontal: spacing.sm + 4,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.rule,
       borderRadius: radius.button,
-      padding: spacing.sm + 3,
       color: colors.textPrimary,
-      fontSize: 14,
+      fontSize: 16,
+      fontFamily: fontFamily.body,
     },
-    row: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      backgroundColor: colors.bgElevated,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 3,
+    noteFocused: {
+      borderColor: colors.foil,
+      borderWidth: 2,
       paddingHorizontal: spacing.sm + 3,
     },
     dateTimeRow: {
       flexDirection: 'row',
       gap: spacing.sm,
     },
-    dateTimeCell: {
+    pill: {
       flex: 1,
-    },
-    rowLabel: {
-      color: colors.textSecondary,
-      fontSize: 14,
-    },
-    rowValue: {
-      color: colors.textPrimary,
-      fontSize: 14,
-      fontFamily: 'Inter_500Medium',
-    },
-    saveButton: {
-      borderWidth: 1,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 7,
+      flexDirection: 'row',
       alignItems: 'center',
+      gap: spacing.sm,
+      height: 44,
+      paddingHorizontal: spacing.sm + 4,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.rule,
+      borderRadius: radius.button,
+    },
+    pillValue: {
+      flex: 1,
+      color: colors.textPrimary,
+      fontSize: 14.5,
+      fontFamily: fontFamily.bodyMedium,
+    },
+    pillMono: {
+      fontFamily: fontFamily.bodyMedium,
+    },
+    saveWrap: {
       marginTop: spacing.xs,
     },
+    saveButton: {
+      height: 52,
+    },
+    saveButtonDisabled: {
+      opacity: 0.4,
+    },
     saveButtonText: {
-      fontSize: 15,
-      fontFamily: 'Inter_600SemiBold',
+      color: colors.paper,
+      fontSize: 17,
+      fontFamily: fontFamily.bodySemiBold,
     },
   });

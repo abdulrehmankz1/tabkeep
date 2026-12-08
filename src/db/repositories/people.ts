@@ -1,7 +1,7 @@
-import { Q } from '@nozbe/watermelondb';
+import { Model, Q } from '@nozbe/watermelondb';
 import { MockPerson, PersonEntry } from '../../data/mockPeople';
 import { isExpiredInBin } from '../../lib/bin';
-import { formatDisplayDate, formatDisplayTime } from '../../lib/dateGroup';
+import { formatDisplayTime, isoDateFor } from '../../lib/dateGroup';
 import { database } from '../index';
 import Person from '../models/Person';
 import Transaction from '../models/Transaction';
@@ -38,15 +38,16 @@ function toEntry(record: Transaction): PersonEntry {
     amount: record.amount,
     direction: record.direction,
     note: record.note,
-    date: formatDisplayDate(record.occurredAt),
+    date: isoDateFor(record.occurredAt),
     time: formatDisplayTime(record.occurredAt),
+    occurredAt: record.occurredAt.getTime(),
   };
 }
 
 export async function fetchAllPeople(): Promise<MockPerson[]> {
   const [personRecords, entryRecords] = await Promise.all([
     people().query(Q.sortBy('created_at', Q.desc)).fetch(),
-    transactions().query(Q.sortBy('created_at', Q.desc)).fetch(),
+    transactions().query(Q.sortBy('occurred_at', Q.desc), Q.sortBy('created_at', Q.desc)).fetch(),
   ]);
 
   const entriesByPerson = new Map<string, PersonEntry[]>();
@@ -77,13 +78,46 @@ export async function createPerson(name: string, phone?: string, createdAt: Date
   return { id: created.id, name: created.name, phone: created.phone, entries: [] };
 }
 
+export const PERSON_NAME_MAX_LENGTH = 60;
+
+export interface PersonPatch {
+  name: string;
+  phone?: string;
+}
+
+export async function updatePersonRecord(personId: string, patch: PersonPatch): Promise<void> {
+  if (!patch || typeof patch !== 'object') throw new Error('Person patch is required.');
+  if (typeof patch.name !== 'string') throw new Error('Name must be text.');
+  if (patch.phone !== undefined && patch.phone !== null && typeof patch.phone !== 'string') {
+    throw new Error('Phone must be text.');
+  }
+  const name = patch.name.trim();
+  if (!name) throw new Error('Name is required.');
+  if (name.length > PERSON_NAME_MAX_LENGTH) throw new Error(`Name must be at most ${PERSON_NAME_MAX_LENGTH} characters.`);
+  const phone = patch.phone?.trim() || undefined;
+  await database.write(async () => {
+    const record = await people().find(personId);
+    if (record.deletedAt !== undefined) throw new Error('Person is in the bin.');
+    await record.update((p) => {
+      p.name = name;
+      p.phone = phone;
+    });
+  });
+}
+
+function assertPaisas(amount: number) {
+  if (!Number.isSafeInteger(amount) || amount < 0) throw new Error('Amount must be a whole number of paisas.');
+}
+
 export async function createEntry(
   personId: string,
   input: NewEntryInput,
   createdAt: Date = new Date(),
 ): Promise<PersonEntry> {
+  assertPaisas(input.amount);
   let created!: Transaction;
   await database.write(async () => {
+    await people().find(personId);
     created = await transactions().create((t) => {
       t.personId = personId;
       t.amount = input.amount;
@@ -94,6 +128,61 @@ export async function createEntry(
     });
   });
   return toEntry(created);
+}
+
+export interface EntryPatch {
+  amount: number;
+  direction: 'gave' | 'received';
+  note?: string;
+  occurredAt: number;
+}
+
+function validatePatch(patch: EntryPatch) {
+  if (!patch || typeof patch !== 'object') throw new Error('Entry patch is required.');
+  if (typeof patch.amount !== 'number' || !Number.isSafeInteger(patch.amount) || patch.amount <= 0) {
+    throw new Error('Amount must be a positive whole number of paisas.');
+  }
+  if (patch.direction !== 'gave' && patch.direction !== 'received') {
+    throw new Error('Direction must be "gave" or "received".');
+  }
+  if (typeof patch.occurredAt !== 'number' || !Number.isFinite(patch.occurredAt) || Number.isNaN(new Date(patch.occurredAt).getTime())) {
+    throw new Error('Date must be a valid timestamp.');
+  }
+  if (patch.note !== undefined && patch.note !== null && typeof patch.note !== 'string') {
+    throw new Error('Note must be text.');
+  }
+}
+
+async function findLiveEntry(personId: string, entryId: string): Promise<Transaction> {
+  const person = await people().find(personId);
+  if (person.deletedAt !== undefined) throw new Error('Person is in the bin.');
+  const entry = await transactions().find(entryId);
+  if (entry._raw._status === 'deleted') throw new Error('Entry was already deleted.');
+  if (entry.personId !== personId) throw new Error('Entry does not belong to this person.');
+  return entry;
+}
+
+export async function updateEntryRecord(personId: string, entryId: string, patch: EntryPatch): Promise<PersonEntry> {
+  validatePatch(patch);
+  const note = patch.note?.trim() || undefined;
+  let updated!: Transaction;
+  await database.write(async () => {
+    const entry = await findLiveEntry(personId, entryId);
+    updated = await entry.update((t) => {
+      t.amount = patch.amount;
+      t.direction = patch.direction;
+      t.note = note;
+      t.occurredAt = new Date(patch.occurredAt);
+    });
+  });
+  return toEntry(updated);
+}
+
+export async function deleteEntryRecord(personId: string, entryId: string): Promise<void> {
+  await database.write(async () => {
+    const entry = await findLiveEntry(personId, entryId);
+    await entry.markAsDeleted();
+  });
 }
 
 export async function movePersonToBin(id: string): Promise<void> {
@@ -115,9 +204,9 @@ export async function restorePerson(id: string): Promise<void> {
 }
 
 export async function permanentlyDeletePerson(id: string): Promise<void> {
-  const entryRecords = await transactions().query(Q.where('person_id', id)).fetch();
   await database.write(async () => {
     const record = await people().find(id);
+    const entryRecords = await transactions().query(Q.where('person_id', id)).fetch();
     await database.batch(
       record.prepareDestroyPermanently(),
       ...entryRecords.map((r) => r.prepareDestroyPermanently()),
@@ -126,15 +215,13 @@ export async function permanentlyDeletePerson(id: string): Promise<void> {
 }
 
 export async function purgeExpiredPeople(): Promise<void> {
-  const binned = await people().query(Q.where('deleted_at', Q.notEq(null))).fetch();
-  const expired = binned.filter((r) => r.deletedAt !== undefined && isExpiredInBin(r.deletedAt));
-  if (expired.length === 0) return;
-
-  const expiredEntries = await Promise.all(
-    expired.map((r) => transactions().query(Q.where('person_id', r.id)).fetch()),
-  );
-
   await database.write(async () => {
+    const binned = await people().query(Q.where('deleted_at', Q.notEq(null))).fetch();
+    const expired = binned.filter((r) => r.deletedAt !== undefined && isExpiredInBin(r.deletedAt));
+    if (expired.length === 0) return;
+    const expiredEntries = await Promise.all(
+      expired.map((r) => transactions().query(Q.where('person_id', r.id)).fetch()),
+    );
     await database.batch(
       ...expired.map((r) => r.prepareDestroyPermanently()),
       ...expiredEntries.flat().map((r) => r.prepareDestroyPermanently()),
@@ -170,38 +257,42 @@ export async function fetchAllPeopleRaw(): Promise<RawPersonRecord[]> {
   }));
 }
 
-export async function replaceAllPeople(records: RawPersonRecord[]): Promise<void> {
+// Prepared ops that wipe and recreate all people and entries; run inside a database.write via database.batch.
+export async function prepareReplaceAllPeople(records: RawPersonRecord[]): Promise<Model[]> {
   const [existingPeople, existingEntries] = await Promise.all([
     people().query().fetch(),
     transactions().query().fetch(),
   ]);
-
-  await database.write(async () => {
-    const newPeople = records.map((input) =>
-      people().prepareCreate((p) => {
-        p.name = input.name;
-        p.phone = input.phone;
-        p.createdAt = new Date(input.createdAt);
-        p.deletedAt = input.deletedAt;
+  const newPeople = records.map((input) =>
+    people().prepareCreate((p) => {
+      p.name = input.name;
+      p.phone = input.phone;
+      p.createdAt = new Date(input.createdAt);
+      p.deletedAt = input.deletedAt;
+    }),
+  );
+  const newEntries = records.flatMap((input, i) =>
+    input.entries.map((entry) =>
+      transactions().prepareCreate((t) => {
+        t.personId = newPeople[i].id;
+        t.amount = entry.amount;
+        t.direction = entry.direction;
+        t.note = entry.note;
+        t.occurredAt = new Date(entry.occurredAt);
+        t.createdAt = new Date(entry.createdAt);
       }),
-    );
-    const newEntries = records.flatMap((input, i) =>
-      input.entries.map((entry) =>
-        transactions().prepareCreate((t) => {
-          t.personId = newPeople[i].id;
-          t.amount = entry.amount;
-          t.direction = entry.direction;
-          t.note = entry.note;
-          t.occurredAt = new Date(entry.occurredAt);
-          t.createdAt = new Date(entry.createdAt);
-        }),
-      ),
-    );
-    await database.batch(
-      ...existingPeople.map((r) => r.prepareDestroyPermanently()),
-      ...existingEntries.map((r) => r.prepareDestroyPermanently()),
-      ...newPeople,
-      ...newEntries,
-    );
+    ),
+  );
+  return [
+    ...existingPeople.map((r) => r.prepareDestroyPermanently()),
+    ...existingEntries.map((r) => r.prepareDestroyPermanently()),
+    ...newPeople,
+    ...newEntries,
+  ];
+}
+
+export async function replaceAllPeople(records: RawPersonRecord[]): Promise<void> {
+  await database.write(async () => {
+    await database.batch(await prepareReplaceAllPeople(records));
   });
 }
