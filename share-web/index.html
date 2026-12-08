@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-pKVN9BpIw/MqUBMUIK/qUzdEandh4k3NOsk9hQ1l3Hk='; style-src 'unsafe-inline'; connect-src https://*.supabase.co http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#121118">
+<title>Shared account - TabKeep</title>
+<style>
+:root{
+  --bg:#F6F5FB;--card:#fff;--card2:#EFECFA;--text:#1B1A22;--muted:#5E5B70;--line:#E2DFEE;
+  --accent:#6B54E0;--accent-bg:#E9E4FF;--owe:#C62828;--owe-bg:#FDECEC;--paid:#13803F;--paid-bg:#E5F5EB;
+  --flash:#FFF3C4;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#121118;--card:#1C1A26;--card2:#25222F;--text:#F2F0FA;--muted:#A7A3BC;--line:#2E2B3A;
+    --accent:#B9ABFF;--accent-bg:#2C2650;--owe:#FF8F8F;--owe-bg:#3A1D24;--paid:#6EE7A0;--paid-bg:#17321F;
+    --flash:#3B3560;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:520px;margin:0 auto;padding:16px 16px 32px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.brand{font-weight:700;letter-spacing:.2px;color:var(--accent);font-size:16px}
+.lang{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card)}
+.lang button{min-height:44px;min-width:44px;padding:0 14px;border:0;background:transparent;color:var(--muted);font:600 14px inherit;font-family:inherit;cursor:pointer}
+.lang button[aria-pressed="true"]{background:var(--accent-bg);color:var(--accent)}
+h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
+.status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px;margin-bottom:14px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--paid);flex:none;animation:pulse 2s infinite}
+.status.off .dot{background:var(--owe);animation:none}
+.status.off #statusText{color:var(--owe)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(60,200,120,.55)}70%{box-shadow:0 0 0 8px rgba(60,200,120,0)}100%{box-shadow:0 0 0 0 rgba(60,200,120,0)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.bal{text-align:center;padding:22px 16px}
+.bal .lbl{font-size:15px;color:var(--muted);overflow-wrap:anywhere}
+.bal .amt{font-size:36px;font-weight:800;line-height:1.15;margin-top:6px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.bal.owe{border-color:var(--owe)}.bal.owe .amt{color:var(--owe)}
+.bal.theyowe{border-color:var(--paid)}.bal.theyowe .amt{color:var(--paid)}
+.bal.settled .amt{color:var(--accent)}
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 20px}
+.tot{padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.tot .k{font-size:14px;color:var(--muted)}
+.tot .v{font-size:18px;font-weight:700;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.tot.recv .v{color:var(--owe)}.tot.gave .v{color:var(--paid)}
+.sec{display:flex;align-items:center;justify-content:space-between;margin:6px 2px 8px}
+.sec h2{font-size:16px;margin:0}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font:600 14px system-ui,sans-serif;cursor:pointer}
+.day{font-size:14px;font-weight:700;color:var(--muted);margin:16px 4px 6px;text-transform:uppercase;letter-spacing:.4px}
+.row{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;transition:background-color .6s}
+.row.flash{background:var(--flash)}
+.row .l{min-width:0;flex:1}
+.note{font-weight:600;overflow-wrap:anywhere;word-break:break-word}
+.meta{font-size:14px;color:var(--muted);margin-top:2px}
+.tag{display:inline-block;font-size:14px;font-weight:700;padding:0 8px;border-radius:999px;background:var(--accent-bg);color:var(--accent);margin:4px 6px 0 0;line-height:1.5}
+.row .r{text-align:right;flex:none;max-width:45%}
+.what{font-size:14px;font-weight:700;border-radius:8px;padding:0 8px;display:inline-block}
+.what.recv{color:var(--owe);background:var(--owe-bg)}
+.what.gave{color:var(--paid);background:var(--paid-bg)}
+.am{font-weight:800;font-size:17px;margin-top:3px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.am.recv{color:var(--owe)}.am.gave{color:var(--paid)}
+.run{font-size:14px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.empty,.msg{text-align:center;color:var(--muted);padding:28px 12px}
+.big{padding:40px 20px;text-align:center}
+.big .ic{font-size:44px;line-height:1}
+.big h1{font-size:22px;margin:14px 0 8px}
+.big p{color:var(--muted);margin:0 0 8px}
+.loading{text-align:center;color:var(--muted);padding:60px 0}
+.foot{margin-top:26px;text-align:center;font-size:14px;color:var(--muted)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.dot{animation:none}.row{transition:none}}
+@media (min-width:700px){.wrap{padding-top:32px}.bal .amt{font-size:42px}}
+@media print{
+  :root{--bg:#fff;--card:#fff;--text:#000;--muted:#444;--line:#bbb;--owe:#a00;--paid:#070;--accent:#000;--accent-bg:#eee;--flash:#fff;--owe-bg:#fff;--paid-bg:#fff}
+  .lang,.btn,.status,#printBtn{display:none!important}
+  .row{break-inside:avoid}
+  .wrap{max-width:none;padding:0}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <span class="brand">TabKeep</span>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" id="langEn" aria-pressed="true">EN</button>
+      <button type="button" id="langUr" aria-pressed="false">Roman Urdu</button>
+    </div>
+  </div>
+
+  <div id="loading" class="loading">Loading...</div>
+
+  <div id="errorView" class="card big" hidden>
+    <div class="ic" id="errIcon" aria-hidden="true"></div>
+    <h1 id="errTitle" dir="auto"></h1>
+    <p id="errBody"></p>
+  </div>
+
+  <main id="ledger" hidden>
+    <h1 id="title" dir="auto"></h1>
+    <div class="status" id="statusBar" role="status" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span><span id="statusText"></span>
+    </div>
+    <section class="card bal" id="balCard" aria-live="polite">
+      <div class="lbl" id="balLabel" dir="auto"></div>
+      <div class="amt" id="balAmount"></div>
+    </section>
+    <div class="totals">
+      <div class="tot recv"><div class="k" id="kRecv"></div><div class="v" id="vRecv"></div></div>
+      <div class="tot gave"><div class="k" id="kGave"></div><div class="v" id="vGave"></div></div>
+    </div>
+    <div class="sec">
+      <h2 id="histTitle"></h2>
+      <button type="button" class="btn" id="printBtn"></button>
+    </div>
+    <div id="list"></div>
+  </main>
+
+  <div class="foot" id="foot"></div>
+</div>
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  var CFG = window.TABKEEP_CONFIG || {};
+  var CUR = CFG.CURRENCY || 'Rs';
+  var $ = function (id) { return document.getElementById(id); };
+
+  var T = {
+    en: {
+      loading: 'Loading...',
+      account: function (o) { return o ? o + "'s account with you" : 'Your shared account'; },
+      owe: function (o) { return 'You owe ' + o; },
+      theyOwe: function (o) { return o + ' owes you'; },
+      settled: 'All settled',
+      recvK: 'You received', gaveK: 'You gave',
+      history: 'History', print: 'Download PDF / Print',
+      today: 'Today', yesterday: 'Yesterday',
+      you_recv: 'You received', you_gave: 'You gave',
+      fbRecv: 'Money you received', fbGave: 'Money you paid back',
+      newTag: 'New', sinceTag: 'New since last visit',
+      running: 'Balance after: ', runOwe: 'you owe ', runTheyOwe: 'owes you ', runSettled: 'settled',
+      live: 'Live', justNow: 'Updated just now', ago: function (s) { return 'Updated ' + s + 's ago'; },
+      agoM: function (m) { return 'Updated ' + m + ' min ago'; },
+      offline: 'Offline - retrying', noEntries: 'No entries yet.',
+      foot: 'Read-only view · Powered by TabKeep',
+      owner: 'The owner',
+      e_nf_t: 'This link does not work', e_nf_b: 'The link looks wrong or incomplete. Please ask the person who sent it to share it again.',
+      e_rv_t: function (o) { return o + ' has stopped sharing this account'; },
+      e_rv_b: 'You can no longer see this account. If you think this is a mistake, please contact them directly.',
+      e_rm_t: 'This account is no longer available', e_rm_b: 'It has been removed by the owner. Please contact them if you have questions.',
+      e_net: 'Could not load. Retrying...'
+    },
+    ur: {
+      loading: 'Load ho raha hai...',
+      account: function (o) { return o ? o + ' ka aap ke saath hisaab' : 'Aap ka shared hisaab'; },
+      owe: function (o) { return 'Aap ne ' + o + ' ko dene hain'; },
+      theyOwe: function (o) { return o + ' ne aap ko dene hain'; },
+      settled: 'Hisaab barabar',
+      recvK: 'Aap ko mile', gaveK: 'Aap ne diye',
+      history: 'Tafseel', print: 'PDF / Print',
+      today: 'Aaj', yesterday: 'Kal',
+      you_recv: 'Aap ko mile', you_gave: 'Aap ne diye',
+      fbRecv: 'Paise mile', fbGave: 'Paise wapas diye',
+      newTag: 'Naya', sinceTag: 'Pichli dafa ke baad naya',
+      running: 'Baad mein hisaab: ', runOwe: 'aap ne dene hain ', runTheyOwe: 'aap ko milne hain ', runSettled: 'barabar',
+      live: 'Live', justNow: 'Abhi update hua', ago: function (s) { return s + ' sec pehle update hua'; },
+      agoM: function (m) { return m + ' min pehle update hua'; },
+      offline: 'Internet nahi - dobara koshish ho rahi hai', noEntries: 'Abhi koi entry nahi.',
+      foot: 'Sirf dekhne ke liye · Powered by TabKeep',
+      owner: 'Maalik',
+      e_nf_t: 'Yeh link kaam nahi kar raha', e_nf_b: 'Link ghalat ya adhoora lagta hai. Bhejne wale se dobara link maangein.',
+      e_rv_t: function (o) { return o + ' ne yeh hisaab share karna band kar diya hai'; },
+      e_rv_b: 'Ab aap yeh hisaab nahi dekh sakte. Agar ghalti lagti hai to un se rabta karein.',
+      e_rm_t: 'Yeh hisaab ab maujood nahi', e_rm_b: 'Maalik ne isay hata diya hai. Sawal ho to un se rabta karein.',
+      e_net: 'Load nahi hua. Dobara koshish ho rahi hai...'
+    }
+  };
+
+  var lang = 'en';
+  try { if (localStorage.getItem('tk_lang') === 'ur') lang = 'ur'; } catch (e) {}
+  var tx = function () { return T[lang]; };
+
+  var token = '';
+  try {
+    var hp = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+    token = (hp.get('t') || new URLSearchParams(location.search).get('t') || '').trim().toLowerCase();
+  } catch (e) {}
+  var validToken = /^[0-9a-f]{48}$/.test(token);
+  var sk = 'tk_' + token.slice(0, 12);
+
+  function toBig(v) {
+    try {
+      if (typeof v === 'number') return BigInt(Math.trunc(v));
+      return BigInt(String(v));
+    } catch (e) { return 0n; }
+  }
+  function group(s) {
+    if (s.length <= 3) return s;
+    return s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + s.slice(-3);
+  }
+  function money(p) {
+    var n = toBig(p), neg = n < 0n;
+    if (neg) n = -n;
+    var f = n % 100n;
+    var out = CUR + ' ' + group((n / 100n).toString());
+    if (f > 0n) out += '.' + (f < 10n ? '0' : '') + f.toString();
+    return neg ? '-' + out : out;
+  }
+
+  var state = { data: null, seenBefore: null, flash: {}, lastSig: '', lastOk: 0, offline: false, owner: '' };
+  var lastEntries = {};
+
+  function loadSeen() {
+    try {
+      var raw = localStorage.getItem(sk + '_seen');
+      if (raw) state.seenBefore = new Set(JSON.parse(raw));
+    } catch (e) {}
+    try { state.owner = localStorage.getItem(sk + '_owner') || ''; } catch (e) {}
+  }
+  function saveSeen(ids) {
+    try { localStorage.setItem(sk + '_seen', JSON.stringify(ids.slice(-500))); } catch (e) {}
+  }
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function dayKey(ms) { var d = new Date(ms); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
+  function dayLabel(ms) {
+    var now = Date.now();
+    if (dayKey(ms) === dayKey(now)) return tx().today;
+    if (dayKey(ms) === dayKey(now - 864e5)) return tx().yesterday;
+    if (isNaN(new Date(ms).getTime())) return '-';
+    try { return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
+    catch (e) { return new Date(ms).toDateString(); }
+  }
+  function timeLabel(ms) {
+    try { if (isNaN(new Date(ms).getTime())) return ''; return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
+
+  function showView(which) {
+    $('loading').hidden = which !== 'loading';
+    $('errorView').hidden = which !== 'error';
+    $('ledger').hidden = which !== 'ledger';
+  }
+
+  function showError(kind) {
+    var t = tx(), owner = state.owner || t.owner;
+    var title, body, icon;
+    if (kind === 'revoked') { title = t.e_rv_t(owner); body = t.e_rv_b; icon = '⛔'; }
+    else if (kind === 'removed') { title = t.e_rm_t; body = t.e_rm_b; icon = '🗑'; }
+    else { title = t.e_nf_t; body = t.e_nf_b; icon = '🔗'; }
+    $('errIcon').textContent = icon;
+    $('errTitle').textContent = title;
+    $('errBody').textContent = body;
+    state.errKind = kind;
+    showView('error');
+    document.title = 'TabKeep';
+  }
+
+  function openingOf(d) {
+    var es = d.entries || [], sum = 0n;
+    for (var i = 0; i < es.length; i++) sum += es[i].direction === 'gave' ? toBig(es[i].amount) : -toBig(es[i].amount);
+    return d.truncated === true ? toBig(d.balance) - sum : 0n;
+  }
+  function computeRows(entries, opening) {
+    var run = opening || 0n, rows = [];
+    for (var i = 0; i < entries.length; i++) {
+      var e = entries[i], a = toBig(e.amount);
+      run += e.direction === 'gave' ? a : -a;
+      rows.push({ e: e, a: a, run: run });
+    }
+    return rows;
+  }
+
+  function runText(r) {
+    var t = tx();
+    if (r === 0n) return t.running + t.runSettled;
+    return t.running + (r > 0n ? t.runOwe : t.runTheyOwe) + money(r > 0n ? r : -r);
+  }
+
+  function renderStatic() {
+    var t = tx();
+    $('loading').textContent = t.loading;
+    $('langEn').setAttribute('aria-pressed', String(lang === 'en'));
+    $('langUr').setAttribute('aria-pressed', String(lang === 'ur'));
+    document.documentElement.lang = lang === 'ur' ? 'ur-Latn' : 'en';
+    $('foot').textContent = t.foot;
+    $('printBtn').textContent = t.print;
+    $('histTitle').textContent = t.history;
+    $('kRecv').textContent = t.recvK;
+    $('kGave').textContent = t.gaveK;
+    renderStatus();
+  }
+
+  function renderStatus() {
+    var t = tx(), bar = $('statusBar'), txt = $('statusText');
+    if (state.offline) { bar.classList.add('off'); txt.textContent = t.offline; return; }
+    bar.classList.remove('off');
+    if (!state.lastOk) { txt.textContent = t.live; return; }
+    var s = Math.max(0, Math.round((Date.now() - state.lastOk) / 1000));
+    txt.textContent = t.live + ' · ' + (s < 5 ? t.justNow : s < 60 ? t.ago(s) : t.agoM(Math.floor(s / 60)));
+  }
+
+  function renderHeader(d) {
+    var t = tx(), owner = d.owner_name || t.owner;
+    $('title').textContent = t.account(d.owner_name);
+    document.title = (d.owner_name ? d.owner_name + ' - ' : '') + 'TabKeep';
+    var bal = toBig(d.balance), card = $('balCard');
+    card.className = 'card bal';
+    if (bal > 0n) { card.classList.add('owe'); $('balLabel').textContent = t.owe(owner); $('balAmount').textContent = money(bal); }
+    else if (bal < 0n) { card.classList.add('theyowe'); $('balLabel').textContent = t.theyOwe(owner); $('balAmount').textContent = money(-bal); }
+    else { card.classList.add('settled'); $('balLabel').textContent = ''; $('balAmount').textContent = t.settled; }
+    var gaveSum = 0n, recvSum = 0n, es = d.entries || [];
+    for (var i = 0; i < es.length; i++) {
+      var a = toBig(es[i].amount);
+      if (es[i].direction === 'gave') gaveSum += a; else recvSum += a;
+    }
+    if (d.total_gave != null && d.total_received != null) { gaveSum = toBig(d.total_gave); recvSum = toBig(d.total_received); }
+    $('vRecv').textContent = money(gaveSum);
+    $('vGave').textContent = money(recvSum);
+  }
+
+  function buildRow(r, id) {
+    var t = tx(), e = r.e, isRecv = e.direction === 'gave';
+    var cls = isRecv ? 'recv' : 'gave';
+    var row = el('div', 'row');
+    row.setAttribute('data-id', id);
+    var l = el('div', 'l');
+    var note = el('div', 'note', e.note || (isRecv ? t.fbRecv : t.fbGave));
+    note.setAttribute('dir', 'auto');
+    l.appendChild(note);
+    l.appendChild(el('div', 'meta', timeLabel(e.occurred_at)));
+    l.appendChild(el('div', 'run', runText(r.run)));
+    var tags = el('div');
+    if (state.flash[id] && state.flash[id].until > Date.now()) {
+      row.classList.add('flash');
+      tags.appendChild(el('span', 'tag', t.newTag));
+    }
+    if (state.seenBefore && !state.seenBefore.has(id)) tags.appendChild(el('span', 'tag', t.sinceTag));
+    if (tags.firstChild) l.appendChild(tags);
+    row.appendChild(l);
+    var rr = el('div', 'r');
+    rr.appendChild(el('span', 'what ' + cls, isRecv ? t.you_recv : t.you_gave));
+    rr.appendChild(el('div', 'am ' + cls, money(r.a)));
+    row.appendChild(rr);
+    return row;
+  }
+
+  function renderList(d) {
+    var list = $('list'), t = tx();
+    while (list.firstChild) list.removeChild(list.firstChild);
+    var rows = computeRows(d.entries || [], openingOf(d)).reverse();
+    if (!rows.length) { list.appendChild(el('div', 'empty', t.noEntries)); return; }
+    var cur = null;
+    for (var i = 0; i < rows.length; i++) {
+      var k = dayKey(rows[i].e.occurred_at);
+      if (k !== cur) { cur = k; list.appendChild(el('div', 'day', dayLabel(rows[i].e.occurred_at))); }
+      list.appendChild(buildRow(rows[i], String(rows[i].e.id)));
+    }
+  }
+
+  function entrySig(e) {
+    return [e.amount, e.direction, e.note, e.occurred_at].join('|');
+  }
+
+  function sigOf(d) {
+    var parts = [d.owner_name, d.person_name, String(d.balance), lang];
+    var es = d.entries || [];
+    for (var i = 0; i < es.length; i++) parts.push(es[i].id + ':' + entrySig(es[i]));
+    var fl = Object.keys(state.flash).filter(function (k) { return state.flash[k].until > Date.now(); });
+    parts.push('F' + fl.join(','));
+    return parts.join('\n');
+  }
+
+  function render(first) {
+    var d = state.data;
+    if (!d) return;
+    var sig = sigOf(d);
+    showView('ledger');
+    if (sig === state.lastSig) return;
+    state.lastSig = sig;
+    renderHeader(d);
+    renderList(d);
+  }
+
+  function applyData(d) {
+    var es = d.entries || [], now = Date.now(), changed = false;
+    var first = state.data === null;
+    var seen = {};
+    for (var i = 0; i < es.length; i++) {
+      var id = String(es[i].id), s = entrySig(es[i]);
+      seen[id] = s;
+      if (!first && lastEntries[id] !== s) {
+        state.flash[id] = { until: now + 3000 };
+        changed = true;
+      }
+    }
+    lastEntries = seen;
+    state.data = d;
+    if (d.owner_name) {
+      state.owner = d.owner_name;
+      try { localStorage.setItem(sk + '_owner', d.owner_name); } catch (e) {}
+    }
+    render(first);
+    saveSeen(es.map(function (e) { return String(e.id); }));
+    if (changed) {
+      setTimeout(function () { state.lastSig = ''; render(false); }, 3100);
+    }
+  }
+
+  var inFlight = false, timer = null, failures = 0, stopped = false;
+
+  function schedule(ms) {
+    clearTimeout(timer);
+    if (stopped || document.hidden) return;
+    timer = setTimeout(poll, ms);
+  }
+
+  function poll() {
+    if (inFlight || stopped || document.hidden) return;
+    inFlight = true;
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctrl) ctrl.abort(); }, 12000);
+    fetch(String(CFG.SUPABASE_URL).replace(/\/+$/, '') + '/rest/v1/rpc/get_shared_ledger', {
+      method: 'POST',
+      headers: {
+        'apikey': CFG.SUPABASE_KEY,
+        'Authorization': 'Bearer ' + CFG.SUPABASE_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ p_token: token }),
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    }).then(function (j) {
+      if (Array.isArray(j)) j = j[0];
+      if (!j || typeof j !== 'object') throw new Error('bad');
+      if (j.ok === true && j.entries != null && !Array.isArray(j.entries)) throw new Error('bad');
+      failures = 0; state.offline = false; state.lastOk = Date.now();
+      if (j.ok === true) {
+        applyData(j);
+        schedule(6000);
+      } else {
+        state.data = null; state.lastSig = ''; lastEntries = {};
+        showError(j.reason === 'revoked' || j.reason === 'removed' ? j.reason : 'not_found');
+        schedule(j.reason === 'not_found' ? 60000 : 20000);
+      }
+      renderStatus();
+    }).catch(function () {
+      failures++; state.offline = true;
+      if (!state.data && $('loading').hidden === false) $('loading').textContent = tx().e_net;
+      renderStatus();
+      schedule(Math.min(20000 * Math.pow(2, Math.min(failures - 1, 3)), 120000));
+    }).then(function () {
+      clearTimeout(to);
+      inFlight = false;
+    });
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { clearTimeout(timer); }
+    else { clearTimeout(timer); poll(); }
+  });
+
+  function setLang(l) {
+    lang = l;
+    try { localStorage.setItem('tk_lang', l); } catch (e) {}
+    renderStatic();
+    state.lastSig = '';
+    if (state.data) render(false);
+    else if (!$('errorView').hidden) showError(state.errKind);
+  }
+  $('langEn').addEventListener('click', function () { setLang('en'); });
+  $('langUr').addEventListener('click', function () { setLang('ur'); });
+  $('printBtn').addEventListener('click', function () { window.print(); });
+
+  setInterval(renderStatus, 1000);
+
+  renderStatic();
+  if (!validToken || !CFG.SUPABASE_URL) {
+    showError('not_found');
+    stopped = true;
+  } else {
+    loadSeen();
+    poll();
+  }
+})();
+</script>
+</body>
+</html>
