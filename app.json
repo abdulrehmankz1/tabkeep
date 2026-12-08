@@ -2,7 +2,7 @@
   "expo": {
     "name": "TabKeep",
     "slug": "TabKeep",
-    "version": "1.0.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "tabkeep",
@@ -14,12 +14,20 @@
     "android": {
       "package": "com.abdulrehman.tabkeep",
       "adaptiveIcon": {
-        "backgroundColor": "#0A0A0A",
+        "backgroundColor": "#121118",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 5,
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.ACTIVITY_RECOGNITION"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -32,7 +40,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow TabKeep to access your camera to scan receipts."
+          "cameraPermission": "Allow TabKeep to access your camera to scan receipts.",
+          "recordAudioAndroid": false
         }
       ],
       [
@@ -44,13 +53,13 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon-light.png",
+          "image": "./assets/splash-icon.png",
           "imageWidth": 160,
           "resizeMode": "contain",
-          "backgroundColor": "#FFFFFF",
+          "backgroundColor": "#121118",
           "dark": {
             "image": "./assets/splash-icon.png",
-            "backgroundColor": "#0A0A0A"
+            "backgroundColor": "#121118"
           }
         }
       ]

@@ -1,0 +1,14 @@
+TabKeep app icon - concept B "Split T" (geometric letterform)
+
+Colors
+  Background (ink / paper)   #121118
+  Letterform (ink text)      #EEEDF7
+  Accent (foil)              #F0B254   (single accent; full-bleed vertical rule)
+  Monochrome                 #FFFFFF silhouette on transparent
+
+Geometry (1024 canvas, centered): crossbar 580x136, stem halves 104 wide, 84px split with a 36px foil rule centered in it, rule runs edge to edge.
+Android foreground: same symbol at 0.72 scale, fits inside the 66% safe circle; background is solid #121118.
+
+Rationale: A square-cut T is sliced down the middle by the ledger's margin rule in foil, so the letter becomes two columns - what you gave and what you got - kept on one page.
+
+Source: build.py + icon_b.py (python build.py <outdir> 84 36 foil)

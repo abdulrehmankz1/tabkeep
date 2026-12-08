@@ -5,81 +5,154 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
+import { SpaceGrotesk_400Regular } from '@expo-google-fonts/space-grotesk/400Regular';
+import { SpaceGrotesk_500Medium } from '@expo-google-fonts/space-grotesk/500Medium';
+import { SpaceGrotesk_600SemiBold } from '@expo-google-fonts/space-grotesk/600SemiBold';
+import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AnimatedSplash } from '../src/components/AnimatedSplash';
 import { ConfirmDialog } from '../src/components/ConfirmDialog';
-import { seedIfEmpty } from '../src/db/seed';
+import { getDatabaseSetupError } from '../src/db';
+import { removeDemoData } from '../src/db/seed';
 import { applyGlobalFont } from '../src/lib/applyGlobalFont';
 import { parseAuthTokensFromUrl } from '../src/lib/authDeepLink';
 import { useAppFlowStore } from '../src/store/useAppFlowStore';
+import { useDialogStore } from '../src/store/useDialogStore';
 import { useExpensesStore } from '../src/store/useExpensesStore';
+import { useLogSheetsStore } from '../src/store/useLogSheetsStore';
 import { usePeopleStore } from '../src/store/usePeopleStore';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 import { useResolvedTheme, useTheme } from '../src/theme';
 
 SplashScreen.preventAutoHideAsync();
 
+let routerReady = false;
+let pendingRecoveryRoute = false;
+
+function openResetPassword() {
+  if (routerReady) router.replace('/reset-password');
+  else pendingRecoveryRoute = true;
+}
+
 function handleAuthDeepLink(url: string) {
   const tokens = parseAuthTokensFromUrl(url);
   if (!tokens || tokens.type !== 'recovery') return;
-  useAppFlowStore.getState().beginPasswordRecovery(tokens.accessToken, tokens.refreshToken).then(({ error }) => {
-    if (!error) router.replace('/reset-password');
-  });
+  useAppFlowStore
+    .getState()
+    .beginPasswordRecovery(tokens.accessToken, tokens.refreshToken)
+    .then(({ error }) => {
+      if (!error) openResetPassword();
+    })
+    .catch((error) => console.error('[auth] password recovery link failed', error));
 }
 
 export default function RootLayout() {
   const isSignedIn = useAppFlowStore((s) => s.isSignedIn);
   const passwordRecovery = useAppFlowStore((s) => s.passwordRecovery);
+  const authReady = useAppFlowStore((s) => s.authReady);
+  const [authTimedOut, setAuthTimedOut] = useState(false);
+  const [appFlowReady, setAppFlowReady] = useState(useAppFlowStore.persist.hasHydrated());
   const colors = useTheme();
   const resolvedTheme = useResolvedTheme();
   const hydrateExpenses = useExpensesStore((s) => s.hydrate);
   const hydratePeople = usePeopleStore((s) => s.hydrate);
+  const hydrateLogSheets = useLogSheetsStore((s) => s.hydrate);
   const [dbReady, setDbReady] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
+  const finishIntro = useCallback(() => setIntroDone(true), []);
   const [settingsReady, setSettingsReady] = useState(useSettingsStore.persist.hasHydrated());
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
+    SpaceGrotesk_400Regular,
+    SpaceGrotesk_500Medium,
+    SpaceGrotesk_600SemiBold,
+    SpaceGrotesk_700Bold,
   });
 
   useEffect(() => {
-    seedIfEmpty()
-      .then(() => Promise.all([hydrateExpenses(), hydratePeople()]))
-      .finally(() => setDbReady(true));
-  }, [hydrateExpenses, hydratePeople]);
+    removeDemoData()
+      .catch(() => {})
+      .then(() => Promise.all([hydrateExpenses(), hydratePeople(), hydrateLogSheets()]))
+      .catch((error) => console.error('[startup] database hydrate failed', error))
+      .finally(() => {
+        setDbReady(true);
+        const error = getDatabaseSetupError();
+        if (error) {
+          setTimeout(() => {
+            useDialogStore.getState().show({
+              title: "Couldn't open your data",
+              message: `TabKeep couldn't open its database, so nothing can be saved right now. Please send this to support:
+
+${error.message}`,
+              confirmText: 'OK',
+              onConfirm: () => {},
+            });
+          }, 500);
+        }
+      });
+  }, [hydrateExpenses, hydratePeople, hydrateLogSheets]);
 
   useEffect(() => {
-    return useSettingsStore.persist.onFinishHydration(() => setSettingsReady(true));
+    const fallback = setTimeout(() => setSettingsReady(true), 3000);
+    const unsubscribe = useSettingsStore.persist.onFinishHydration(() => setSettingsReady(true));
+    return () => {
+      clearTimeout(fallback);
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
-    Linking.getInitialURL().then((url) => {
-      if (url) handleAuthDeepLink(url);
-    });
+    const fallback = setTimeout(() => {
+      setAppFlowReady(true);
+      setAuthTimedOut(true);
+    }, 5000);
+    const unsubscribe = useAppFlowStore.persist.onFinishHydration(() => setAppFlowReady(true));
+    return () => {
+      clearTimeout(fallback);
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    Linking.getInitialURL()
+      .then((url) => {
+        if (url) handleAuthDeepLink(url);
+      })
+      .catch((error) => console.error('[auth] reading initial link failed', error));
     const subscription = Linking.addEventListener('url', ({ url }) => handleAuthDeepLink(url));
     return () => subscription.remove();
   }, []);
 
+  const ready = fontsLoaded && dbReady && settingsReady && appFlowReady && (authReady || authTimedOut);
+
   useEffect(() => {
-    if (fontsLoaded && dbReady && settingsReady) {
+    if (ready) {
       applyGlobalFont();
       SplashScreen.hideAsync();
+      routerReady = true;
+      if (pendingRecoveryRoute) {
+        pendingRecoveryRoute = false;
+        setTimeout(() => router.replace('/reset-password'), 0);
+      }
     }
-  }, [fontsLoaded, dbReady, settingsReady]);
+  }, [ready]);
 
-  if (!fontsLoaded || !dbReady || !settingsReady) {
+  if (!ready) {
     return null;
   }
 
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ flex: 1, backgroundColor: colors.bgPrimary }}>
       <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bgPrimary } }}>
         <Stack.Protected guard={!isSignedIn || passwordRecovery}>
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
@@ -87,9 +160,13 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="history" />
           <Stack.Screen name="report-detail" />
+          <Stack.Screen name="expense-list" />
           <Stack.Screen name="bin" />
           <Stack.Screen name="currency" />
           <Stack.Screen name="theme" />
+          <Stack.Screen name="language" />
+          <Stack.Screen name="calculator" />
+          <Stack.Screen name="profile" />
           <Stack.Screen name="about" />
           <Stack.Screen name="backup" />
           <Stack.Screen name="expense/[id]" />
@@ -99,6 +176,20 @@ export default function RootLayout() {
             options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
           />
           <Stack.Screen name="receipt-review" />
+          <Stack.Screen name="log-sheets" />
+          <Stack.Screen name="log-sheet/[id]" />
+          <Stack.Screen name="log-sheet-review" />
+          <Stack.Screen name="log-sheet-columns" />
+          <Stack.Screen name="log-sheet-batch" />
+          <Stack.Screen name="log-sheet-merge" />
+          <Stack.Screen
+            name="scan-log-sheet-batch"
+            options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
+          />
+          <Stack.Screen
+            name="scan-log-sheet"
+            options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
+          />
           <Stack.Screen
             name="add-expense"
             options={{
@@ -126,6 +217,7 @@ export default function RootLayout() {
         </Stack.Protected>
       </Stack>
       <ConfirmDialog />
+      {!introDone && <AnimatedSplash onDone={finishIntro} />}
     </SafeAreaProvider>
   );
 }

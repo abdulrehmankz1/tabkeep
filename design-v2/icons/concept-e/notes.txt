@@ -1,0 +1,65 @@
+TabKeep app icon, concept E: "the dog-eared khata page"
+
+IDEA
+One object: a tall, narrow ledger leaf (bahi proportion, not A4) with its top-right corner
+dog-eared, the way you keep your place in a khata. The fold reveals the amber-foil underside
+of the leaf and, beneath it, the next page of the book (the darker under-leaf), so the corner
+literally shows "a page kept". The double red margin rules are the ledger's signature; two short
+ink rules read as entries.
+
+COLOURS (all from V2 tokens)
+  Background        #121118  paper/bgPrimary (dark)
+  Leaf              #B9ABFF  brand / stamp
+  Fold underside    #F0B254  foil
+  Crease highlight  #FFEBC4  1 crisp line along the fold (0.9% of tile wide)
+  Margin rules      #C4727A  (two parallel rules)
+  Entry rules       #15122B  onBrand ink
+  Under-leaf        #6F62C6  darker lavender (brand shade; not a token, it's a mix of brand
+                             and brand-soft). Shows at the bottom edge and in the dog-ear corner.
+  Flap shadow       #0B0918 @ 72%, Gaussian blur 2% of tile, offset 3.4% toward the flap tip,
+                    clipped to the leaf. The only soft effect; everything else is flat.
+
+GEOMETRY (fractions of the 1024 tile, icon.png at scale 0.94)
+  Leaf 0.55 x 0.80 (ratio ~1:1.45), corner radius 0.032, rotated -7 deg (leans right).
+  Dog-ear at top-right, asymmetric: 0.30 along the top edge, 0.26 down the side. The flap is the
+  exact reflection of the cut corner across the crease, so the tip points down-left with a
+  slight skew (less "stock document icon" than a 45-degree ear).
+  Margin rules: start 0.085 from the left edge, each 0.034 wide, 0.022 gap, run full height.
+  The crease ends well clear of the rules to avoid a tangent (tested; see #14 on contact sheet).
+  Entries: 0.03 thick, round caps, at 58% and 70% of leaf height, lengths 0.44 and 0.28 of leaf
+  width, starting just right of the margin.
+  Under-leaf: same shape, offset 0.024 down (doubles as the app's hard "press edge" language).
+  Android foreground: same art at scale 0.576; farthest pixel 293px from centre (66% safe circle
+  radius = 338px), leaving breathing room. Monochrome: no under-leaf; white leaf with rules
+  knocked out and the flap separated by a ~22px gap so the fold still reads.
+  Drawn with PIL at 4x then LANCZOS-downsampled; fold is pure polygons.
+
+PROCESS
+  Round 1 (01-07): fold corner TL/TR/BR, tilt, receipt zigzag, perforated stub, ink page, stack.
+    01 is literally the generic Google-Docs file icon, which is why the short "text" rules had to
+    be pushed down and reduced. 04 zigzag looked crude; 06 perforation read as a zipper/spiral.
+  Round 2 (08-13): full-width ruling (10) read as a table/flag; the crop (09) blurs into a lavender
+    blob at 48px; the ink page (13) loses the brand colour and sinks into the background.
+    08 (big asym fold) and 11 (tall bahi leaf) were the strongest.
+  Round 3: merged 08 + 11; the under-leaf revealed in the dog-ear corner became the key idea.
+    The oversized fold (14) smeared shadow over the margin rules, so it was pulled back.
+  Final pass: shrank the adaptive foreground (it was touching the circle mask) and thickened
+    the margin rules (they dissolved at 48px).
+
+WHY #15
+  - Instant read at 48px: amber triangle + diagonal cut + tall leaf = "notebook page, folded corner".
+  - Specific, not generic: double red margin + bahi proportion + the next page showing under the
+    ear make it a ledger, not a "file".
+  - Built entirely from the app's own palette (brand, foil, ink, margin) and its press-edge depth.
+
+KNOWN WEAKNESSES (honest)
+  - It is still a document-with-folded-corner archetype. The margin rules and proportion push it
+    toward "ledger", but at a glance in a crowded drawer it could be read as a notes/docs app.
+  - #C4727A on #B9ABFF is low luminance contrast; at 48px the margin rules become two warm
+    stripes, not crisp lines. Still distinct, but not sharp.
+  - The two ink entries are the most "generic document" part; removing them (#08) is more
+    distinctive but loses the "written ledger" cue. Kept them because the brief asked for them.
+  - The under-leaf colour #6F62C6 is not an existing token.
+  - Monochrome reads as a folded page but is quite dense at 48px (the rules close up).
+  - No "money/tab" cue beyond the khata: the concept depends on users knowing a dog-ear means
+    "keeping your place".

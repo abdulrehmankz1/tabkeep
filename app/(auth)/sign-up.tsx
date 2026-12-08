@@ -1,14 +1,19 @@
-import { Link, router } from 'expo-router';
+import { MIN_PASSWORD_LENGTH } from '../../src/lib/validateEmail';
+import { isValidEmail } from '../../src/lib/validateEmail';
+import { safeReplace } from '../../src/lib/navGuard';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Wordmark } from '../../src/components/Wordmark';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AuthError, AuthField, AuthShell } from '../../src/components/auth/AuthKit';
+import { TactileButton } from '../../src/components/ledger/TactileButton';
 import { haptics } from '../../src/lib/haptics';
 import { useAppFlowStore } from '../../src/store/useAppFlowStore';
 import { useDialogStore } from '../../src/store/useDialogStore';
-import { radius, spacing, ThemeColors, useTheme } from '../../src/theme';
+import { fontFamily, minTouchTarget, spacing, ThemeColors, useTheme } from '../../src/theme';
+import { useT } from '../../src/i18n';
 
 export default function SignUp() {
+  const t = useT();
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -18,10 +23,18 @@ export default function SignUp() {
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   async function handleSignUp() {
-    if (submitting || !email.trim() || !password) return;
+    if (submitting || !name.trim() || !email.trim() || !password) return;
+    if (!isValidEmail(email)) {
+      setError(t('auth.error.invalidEmail'));
+      return;
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(t('auth.reset.tooShort'));
+      return;
+    }
     setSubmitting(true);
     setError(null);
-    const { error: signUpError, needsEmailConfirmation } = await signUp(email.trim(), password);
+    const { error: signUpError, needsEmailConfirmation } = await signUp(email.trim(), password, name.trim());
     setSubmitting(false);
     if (signUpError) {
       setError(signUpError);
@@ -30,166 +43,97 @@ export default function SignUp() {
     haptics.success();
     if (needsEmailConfirmation) {
       useDialogStore.getState().show({
-        title: 'Check your email',
-        message: `We sent a confirmation link to ${email.trim()}. Confirm it, then sign in.`,
-        confirmText: 'Got it',
-        onConfirm: () => router.replace('/sign-in'),
+        title: t('auth.checkEmail'),
+        message: t('auth.signUp.sent', { email: email.trim() }),
+        confirmText: t('common.gotIt'),
+        onConfirm: () => safeReplace('/sign-in'),
       });
     }
   }
 
-  function handleGoogleSignIn() {
-    useDialogStore.getState().show({
-      title: 'Continue with Google',
-      message: 'Google sign-in is coming soon — use email and password for now.',
-      confirmText: 'Got it',
-      onConfirm: () => {},
-    });
-  }
+  const disabled = submitting || !name.trim() || !email.trim() || !password;
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.content}>
-        <View style={styles.brandRow}>
-          <Wordmark size={30} />
-        </View>
-        <Text style={styles.title}>Create your account</Text>
-        <Text style={styles.subtitle}>Your data, synced everywhere.</Text>
-
-        <TextInput
-          value={email}
-          onChangeText={(text) => {
-            setEmail(text);
-            setError(null);
-          }}
-          placeholder="Email"
-          placeholderTextColor={colors.textSecondary}
-          autoCapitalize="none"
-          keyboardType="email-address"
-          style={styles.input}
-        />
-        <TextInput
-          value={password}
-          onChangeText={(text) => {
-            setPassword(text);
-            setError(null);
-          }}
-          placeholder="Password"
-          placeholderTextColor={colors.textSecondary}
-          secureTextEntry
-          style={styles.input}
-        />
-
-        {!!error && <Text style={styles.error}>{error}</Text>}
-
-        <Pressable
-          style={[styles.primaryButton, (submitting || !email.trim() || !password) && styles.primaryButtonDisabled]}
-          onPress={handleSignUp}
-          disabled={submitting || !email.trim() || !password}
-        >
-          {submitting ? (
-            <ActivityIndicator color={colors.bgPrimary} />
-          ) : (
-            <Text style={styles.primaryButtonText}>Continue</Text>
-          )}
-        </Pressable>
-
-        <Pressable style={styles.secondaryButton} onPress={handleGoogleSignIn}>
-          <Text style={styles.secondaryButtonText}>Continue with Google</Text>
-        </Pressable>
-
+    <AuthShell
+      title={t('auth.signUp.title')}
+      subtitle={t('auth.signUp.subtitle')}
+      footer={
         <View style={styles.footerRow}>
-          <Text style={styles.footerText}>Already have an account? </Text>
-          <Link href="/sign-in" asChild>
-            <Pressable>
-              <Text style={styles.footerLink}>Sign in</Text>
-            </Pressable>
-          </Link>
+          <Text style={styles.footerText}>{t('auth.haveAccount')}</Text>
+          <Pressable style={styles.linkBtn} accessibilityRole="link" onPress={() => safeReplace('/sign-in')}>
+            <Text style={styles.footerLink}>{t('auth.signIn.button')}</Text>
+          </Pressable>
         </View>
-      </View>
-    </SafeAreaView>
+      }
+    >
+      <AuthField
+        label={t('auth.name')}
+        value={name}
+        onChangeText={(text) => {
+          setName(text);
+          setError(null);
+        }}
+        placeholder={t('auth.name.placeholder')}
+        autoCapitalize="words"
+        autoComplete="name"
+        textContentType="name"
+        maxLength={60}
+      />
+      <AuthField
+        label={t('auth.email')}
+        placeholder={t('auth.email.placeholder')}
+        value={email}
+        onChangeText={(text) => {
+          setEmail(text);
+          setError(null);
+        }}
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        textContentType="emailAddress"
+      />
+      <AuthField
+        label={t('auth.password')}
+        placeholder={t('auth.password.placeholder.new')}
+        value={password}
+        onChangeText={(text) => {
+          setPassword(text);
+          setError(null);
+        }}
+        secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
+      />
+
+      <AuthError message={error} />
+
+      <TactileButton label={t('common.continue')} onPress={handleSignUp} disabled={disabled} loading={submitting} />
+    </AuthShell>
   );
 }
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.bgPrimary,
-    },
-    content: {
-      flex: 1,
-      justifyContent: 'center',
-      paddingHorizontal: spacing.md,
-      gap: spacing.sm + 6,
-    },
-    brandRow: {
-      marginBottom: spacing.lg,
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: 26,
-      fontWeight: '700',
-      fontFamily: 'Inter_700Bold',
-    },
-    subtitle: {
-      color: colors.textSecondary,
-      fontSize: 14,
-      marginBottom: spacing.sm,
-    },
-    error: {
-      color: colors.moneyOut,
-      fontSize: 13,
-    },
-    input: {
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.button,
-      padding: spacing.sm + 3,
-      color: colors.textPrimary,
-      fontSize: 15,
-    },
-    primaryButton: {
-      backgroundColor: colors.accent,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 7,
-      alignItems: 'center',
-      marginTop: spacing.xs,
-    },
-    primaryButtonDisabled: {
-      opacity: 0.5,
-    },
-    primaryButtonText: {
-      color: colors.bgPrimary,
-      fontSize: 15,
-      fontWeight: '600',
-      fontFamily: 'Inter_600SemiBold',
-    },
-    secondaryButton: {
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 6,
-      alignItems: 'center',
-    },
-    secondaryButtonText: {
-      color: colors.textPrimary,
-      fontSize: 14,
-      fontWeight: '500',
-      fontFamily: 'Inter_500Medium',
-    },
     footerRow: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       justifyContent: 'center',
-      marginTop: spacing.md,
+      alignItems: 'center',
+      gap: spacing.xs,
+      marginTop: spacing.lg,
+    },
+    linkBtn: {
+      minHeight: minTouchTarget,
+      justifyContent: 'center',
     },
     footerText: {
       color: colors.textSecondary,
-      fontSize: 13,
+      fontSize: 15,
+      fontFamily: fontFamily.body,
     },
     footerLink: {
-      color: colors.textPrimary,
-      fontSize: 13,
-      fontWeight: '600',
-      fontFamily: 'Inter_600SemiBold',
+      color: colors.brand,
+      fontSize: 15,
+      fontFamily: fontFamily.bodySemiBold,
     },
   });

@@ -1,0 +1,54 @@
+TabKeep app icon - Concept F "Gave and Got in balance"
+
+MARK
+Two half-discs with the same radius, sliding past each other along a horizontal ledger line.
+- Top half-disc, red #FF939A: "Aap ne diye" (you gave), slid LEFT.
+- Bottom half-disc, green #6FD3A8: "Aap ko mile" (you got), slid RIGHT.
+- Lavender rule #B9ABFF between them: the balance. Its length is exactly the horizontal
+  overlap of the two halves (2r - 2d). This is the netted part of the tab, drawn as the
+  accountant's rule above a total.
+- Story: an open tab is a split circle. When you settle up, d becomes 0, the halves slide
+  home into one whole disc and the rule disappears. This gives a ready-made settle-up animation for
+  the splash screen or the "settled" state.
+Tile: ink #121118. The mark uses three colours: red, green and lavender. Amber was tested for the rule
+and rejected because it reads as a warning (amber is the app's focus/warning colour) and fights the red.
+
+GEOMETRY (r = half-disc radius, all values relative to r)
+- Horizontal offset of each half from centre: d = r / phi^2 = 0.382r (halves are 0.764r apart).
+- Gap between the two diameters: 0.52r. The rule is 0.20r thick and sits centred, leaving 0.16r clear on each side.
+- Rule spans x = [cx - r + d, cx + r - d] = 1.236r long (= 2r/phi).
+- Square rule ends match the sharp diameter corners (pill ends were tried; they mixed two styles).
+- Bounding box: 2.764r wide x 2.52r tall, centred in the square. The mark has 180-degree
+  rotational symmetry, so its visual centre is the geometric centre with no optical nudge needed.
+- icon.png: r = 0.21 of canvas (mark ~58% of width).
+- android-icon-foreground / monochrome: r = 0.145 of canvas. The farthest pixel is 0.214 of the
+  canvas from centre, safely inside the 0.33 safe-zone circle. The mark is ~60% of the visible 72/108 area.
+- Drawn with PIL at 4096px and downsampled with Lanczos to 1024.
+
+FILES
+icon.png                       1024 opaque, full-bleed ink, no corner rounding
+android-icon-foreground.png    1024 transparent, mark only
+android-icon-background.png    1024 solid #121118
+android-icon-monochrome.png    1024 transparent, white silhouette (3 shapes)
+contact-sheet.png              12 explorations + refined pick + rationale
+preview.png                    512/192/96/48, circle (adaptive) and rounded square (icon.png),
+                               dark and light wallpaper, plus themed monochrome
+
+WHY THIS ONE (vs the other 11)
+1 Lens overlap = Mastercard. 3 Arrows chasing = the generic refresh/sync icon. 6 Linked rings =
+wedding/Olympics. 7 Pinwheel reads as a pie chart (banned). 8 Bite = Pac-Man. 9 and 11 read as the letter S.
+5 Pills = hamburger/menu. 4 and 12 are muddy at small sizes. 10 is concept 2 turned vertical and reads as
+"pause"/"D". Concept 2 has one clever relationship (overlap = net balance, opposite slide = give/get),
+is built from three primitives, and keeps a clear silhouette at 48px.
+
+KNOWN WEAKNESSES (honest)
+- At 48px the rule is about 2px tall and lavender is close in value to the pink, so it softens into a
+  thin line. The two half-discs carry the icon at that size.
+- Stacked horizontal layers risk a "burger / bun-patty-bun" reading, which the offset only partly
+  breaks. Some reviewers will see it.
+- Without colour, the point-symmetric offset can look a little like an S or a "$" at 24-48px
+  (monochrome/themed icon). It is not a letter, but the resemblance is there.
+- Red vs green also sends a "loss vs gain" signal. For red-green colour-blind users the meaning
+  comes from position (top/left vs bottom/right), not hue. That works, but only because of the geometry.
+- Split/offset circles are a known abstract-logo device. This mark is ownable through the exact ratios and the
+  balance rule, not through a never-seen-before shape. A trademark search was not done.
