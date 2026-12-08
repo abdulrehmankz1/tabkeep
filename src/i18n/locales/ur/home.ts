@@ -1,0 +1,16 @@
+export default {
+  'home.offline': 'Phone par mehfooz',
+  'home.spentIn': '{month} mein kharch',
+  'home.today': 'Aaj',
+  'home.recent': 'Haal hi ke',
+  'home.seeAll': 'Sab dekhein',
+  'home.empty': 'Abhi koi kharch nahi — + daba kar shamil karein.',
+  'home.errorBody': 'Aap ka dashboard load nahi ho saka. Connection check karke dobara koshish karein.',
+  'home.serial': 'No. {month}/{year}',
+  'home.entries': '{count} entries',
+  'home.entriesOne': '1 entry',
+  'home.dayOf': '{days} mein se din {day}',
+  'home.shareOf': '{month} ka {pct}%',
+  'home.segmentLabel': '{category}, {amount}, kharch ka {pct}%',
+  'home.focusHint': 'Note par yeh category dikhata hai. Dobara dabayein to sab dikhengi.',
+} as Record<string, string>;

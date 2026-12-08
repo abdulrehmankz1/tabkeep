@@ -1,0 +1,16 @@
+export default {
+  'home.offline': 'Saved on this phone',
+  'home.spentIn': 'spent in {month}',
+  'home.today': 'Today',
+  'home.recent': 'Recent',
+  'home.seeAll': 'See all',
+  'home.empty': 'No expenses yet — tap + to add one.',
+  'home.errorBody': "We couldn't load your dashboard. Check your connection and try again.",
+  'home.serial': 'No. {month}/{year}',
+  'home.entries': '{count} entries',
+  'home.entriesOne': '1 entry',
+  'home.dayOf': 'Day {day} of {days}',
+  'home.shareOf': '{pct}% of {month}',
+  'home.segmentLabel': '{category}, {amount}, {pct}% of spending',
+  'home.focusHint': 'Shows this category on the note. Tap again to show all.',
+} as Record<string, string>;
