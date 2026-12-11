@@ -1,5 +1,5 @@
 import { MockExpense } from '../data/mockExpenses';
-import { expensesToCsv } from '../lib/csvExport';
+import { expensesToCsv, expensesToCsvFileContent } from '../lib/csvExport';
 
 const BASE: MockExpense = {
   id: '1',
@@ -32,6 +32,26 @@ describe('expensesToCsv', () => {
   it('quotes fields containing commas', () => {
     const csv = expensesToCsv([{ ...BASE, note: 'Coffee, tea, and snacks' }]);
     expect(csv).toContain('"Coffee, tea, and snacks"');
+  });
+
+  it('prefixes file content with a UTF-8 BOM but keeps expensesToCsv pure', () => {
+    const rows = [{ ...BASE, note: 'چائے' }];
+    expect(expensesToCsv(rows).charCodeAt(0)).not.toBe(0xfeff);
+    const content = expensesToCsvFileContent(rows);
+    expect(content.charCodeAt(0)).toBe(0xfeff);
+    expect(content.slice(1)).toBe(expensesToCsv(rows));
+    expect(content).toContain('چائے');
+  });
+
+  it('neutralizes formula injection in note and category', () => {
+    const csv = expensesToCsv([{ ...BASE, note: '=SUM(A1)', category: '@cmd' }]);
+    expect(csv).toContain("'=SUM(A1)");
+    expect(csv).toContain("'@cmd");
+  });
+
+  it('formats amounts with two decimals', () => {
+    expect(expensesToCsv([{ ...BASE, amount: 500 }])).toContain(',5.00,');
+    expect(expensesToCsv([{ ...BASE, amount: -5 }])).toContain(',-0.05,');
   });
 
   it('preserves the OCR source when set', () => {

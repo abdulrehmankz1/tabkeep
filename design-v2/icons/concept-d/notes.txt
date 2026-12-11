@@ -1,0 +1,68 @@
+TabKeep app icon, concept D: "The tally gate settles the tab"
+==============================================================
+
+IDEA
+Four tally strokes are the open tab (the khata as a shopkeeper keeps it).
+The fifth stroke, drawn across them in amber foil, closes the gate: the tab is settled.
+No letter, coin, wallet, currency sign or chart.
+
+COLOURS (all from src/theme/colors.ts, dark theme)
+  Background        ink / paper   #121118
+  Bars              brand         #B9ABFF
+  Bar lower edge    brand under pressEdge (black 28%)  #857BB8
+  Fifth stroke      foil          #F0B254
+  Stroke lower edge foil under pressEdge               #AD803C
+  Gap around stroke ink #121118 (transparent in the foreground and monochrome layers)
+  Ledger red #C4727A: tested (variant G and a double "total" rule under the bars), not used.
+  It disappears below about 96px and adds clutter above it.
+
+GEOMETRY (master units; icon.png = units x 1.08, Android layers = units x 0.80)
+  Bar width 88, gap 56 (11:7), pitch 144. Four bars on one shared baseline.
+  Bar corner radius 28 (key-like rounded block, not a pill).
+  Bar heights 372 / 399 / 426 / 453: tops step up 27 per bar = slope 3/16.
+  Fifth stroke slope 3/8 (20.56 deg), exactly twice the slope of the bar tops.
+  Stroke ends are cut vertical, parallel to the bars (a fifth bar laid across), corner radius 16.
+  Stroke vertical thickness 66 = 3/4 of the bar width.
+  Stroke overshoot: one gap (56) on the left, one bar width (88) on the right.
+  Stroke centre line passes through the middle of the tallest bar's height at the group centre,
+  so the stub of bar 1 below it equals the stub of bar 4 above it.
+  Ink gap of 20 around the stroke where it crosses the bars (28 in the monochrome layer).
+  Pressed-key depth: hard lower edge of 24 under bars and stroke (about 6px at a 256px icon),
+  no blur, no gradient. The monochrome layer has no depth edge.
+  Optical centring: icon.png is offset 80% of the way to the bounding-box centre in x so the
+  bars carry the weight; the Android layers are fully bounding-box centred to stay in the safe zone.
+
+FILES
+  icon.png                     1024, opaque, full bleed, square corners. Mark is about 70% of the width.
+  android-icon-foreground.png  1024, transparent. Farthest pixel is 294px from the centre
+                               (limit for the central 66% circle is 338px).
+  android-icon-background.png  1024, solid #121118.
+  android-icon-monochrome.png  1024, transparent, white silhouette, farthest pixel 290px from the centre.
+  contact-sheet.png            12 labelled thumbnails (A-I exploration, J-K branches, L chosen).
+  preview.png                  512/192/96/48 in circle and rounded-square masks, dark and light
+                               wallpaper, plus the tinted monochrome layer.
+
+WHY L WON
+  A/B (plain tally)      correct but stock; round stroke heavier than the bars.
+  C (ragged heights)     reads as a bar chart first.
+  D (3+1)                strongest at 48px, but three strokes plus one is not a tally of five.
+  E (weave)              the stroke breaks into pieces and stops being one gesture.
+  F (lavender tile)      amber on lavender has too little contrast.
+  G (square, 32 deg, red rule)  harsh, and the rule is noise.
+  H (falling stroke)     reads as "cancelled / not allowed".
+  I (slim, 14 deg)       most like handwriting, too thin when small.
+  J (flat tops)          the sheared stroke works; still a plain tally.
+  K (tops parallel to stroke)   too much chart, the group tips over.
+  L                      tops at half the stroke's slope: still a tally at a glance, with a quiet
+                         rising rhythm; the vertical end cuts tie the stroke to the bars.
+
+KNOWN WEAKNESSES
+  1. Tally marks are a familiar symbol. This is a well-proportioned tally, not an invention;
+     a similar mark could exist in habit-tracker or counter apps.
+  2. On a dark wallpaper the ink tile has almost no edge; the mark carries the icon alone.
+  3. At 48px the bars are about 3-4px wide and the depth edge and stepped tops are barely visible.
+     It still reads as "strokes crossed by a line".
+  4. The rising tops are a mild bar-chart hint. If any chart association is unwanted, use variant J.
+  5. The "settled" meaning of the amber stroke depends on knowing tally marks; some people
+     may read a crossed-out group.
+  6. Not tested on a device or in a real launcher, only in the simulated masks in preview.png.

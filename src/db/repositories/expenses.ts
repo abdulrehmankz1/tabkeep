@@ -1,7 +1,7 @@
-import { Q } from '@nozbe/watermelondb';
+import { Model, Q } from '@nozbe/watermelondb';
 import { MockExpense } from '../../data/mockExpenses';
 import { isExpiredInBin } from '../../lib/bin';
-import { CATEGORY_META } from '../../lib/categoryMeta';
+import { DEFAULT_CATEGORIES, resolveCategory } from '../../lib/categories';
 import { dateGroupFor, isoDateFor, formatDisplayTime } from '../../lib/dateGroup';
 import { database } from '../index';
 import Expense from '../models/Expense';
@@ -28,16 +28,21 @@ export interface RawExpenseRecord {
 
 const collection = () => database.get<Expense>('expenses');
 
+function assertPaisas(amount: number) {
+  if (!Number.isSafeInteger(amount)) throw new Error('Amount must be a whole number of paisas.');
+}
+
 function toMockExpense(record: Expense): MockExpense {
-  const meta = CATEGORY_META[record.category] ?? CATEGORY_META.Other;
+  const meta = resolveCategory(record.category, DEFAULT_CATEGORIES, false);
   return {
     id: record.id,
     note: record.note ?? record.category,
     time: formatDisplayTime(record.occurredAt),
     dateGroup: dateGroupFor(record.occurredAt),
     date: isoDateFor(record.occurredAt),
+    occurredAt: +record.occurredAt,
     amount: record.amount,
-    color: meta.color,
+    color: meta.chipColor,
     icon: meta.icon,
     category: record.category,
     source: record.source,
@@ -52,6 +57,7 @@ export async function fetchAllExpenses(): Promise<MockExpense[]> {
 }
 
 export async function createExpense(input: NewExpenseInput, createdAt: Date = new Date()): Promise<MockExpense> {
+  assertPaisas(input.amount);
   let created!: Expense;
   await database.write(async () => {
     created = await collection().create((e) => {
@@ -65,6 +71,39 @@ export async function createExpense(input: NewExpenseInput, createdAt: Date = ne
     });
   });
   return toMockExpense(created);
+}
+
+export type UpdateExpenseInput = Pick<NewExpenseInput, 'note' | 'category' | 'amount' | 'occurredAt'>;
+
+export async function updateExpense(id: string, input: UpdateExpenseInput): Promise<MockExpense> {
+  assertPaisas(input.amount);
+  let updated!: Expense;
+  await database.write(async () => {
+    const record = await collection().find(id);
+    updated = await record.update((e) => {
+      e.amount = input.amount;
+      e.category = input.category;
+      e.note = input.note;
+      e.occurredAt = input.occurredAt;
+    });
+  });
+  return toMockExpense(updated);
+}
+
+export async function renameExpenseCategory(from: string, to: string): Promise<number> {
+  if (from === to) return 0;
+  const records = await collection().query(Q.where('category', from)).fetch();
+  if (records.length === 0) return 0;
+  await database.write(async () => {
+    await database.batch(
+      ...records.map((r) =>
+        r.prepareUpdate((e) => {
+          e.category = to;
+        }),
+      ),
+    );
+  });
+  return records.length;
 }
 
 export async function moveExpenseToBin(id: string): Promise<void> {
@@ -93,10 +132,10 @@ export async function permanentlyDeleteExpense(id: string): Promise<void> {
 }
 
 export async function purgeExpiredExpenses(): Promise<void> {
-  const binned = await collection().query(Q.where('deleted_at', Q.notEq(null))).fetch();
-  const expired = binned.filter((r) => r.deletedAt !== undefined && isExpiredInBin(r.deletedAt));
-  if (expired.length === 0) return;
   await database.write(async () => {
+    const binned = await collection().query(Q.where('deleted_at', Q.notEq(null))).fetch();
+    const expired = binned.filter((r) => r.deletedAt !== undefined && isExpiredInBin(r.deletedAt));
+    if (expired.length === 0) return;
     await database.batch(...expired.map((r) => r.prepareDestroyPermanently()));
   });
 }
@@ -115,23 +154,28 @@ export async function fetchAllExpensesRaw(): Promise<RawExpenseRecord[]> {
   }));
 }
 
-export async function replaceAllExpenses(records: RawExpenseRecord[]): Promise<void> {
+// Prepared ops that wipe and recreate all expenses; run inside a database.write via database.batch.
+export async function prepareReplaceAllExpenses(records: RawExpenseRecord[]): Promise<Model[]> {
   const existing = await collection().query().fetch();
+  return [
+    ...existing.map((r) => r.prepareDestroyPermanently()),
+    ...records.map((input) =>
+      collection().prepareCreate((e) => {
+        e.amount = input.amount;
+        e.category = input.category;
+        e.note = input.note;
+        e.occurredAt = new Date(input.occurredAt);
+        e.source = input.source;
+        e.receiptImage = input.receiptImage;
+        e.createdAt = new Date(input.createdAt);
+        e.deletedAt = input.deletedAt;
+      }),
+    ),
+  ];
+}
+
+export async function replaceAllExpenses(records: RawExpenseRecord[]): Promise<void> {
   await database.write(async () => {
-    await database.batch(
-      ...existing.map((r) => r.prepareDestroyPermanently()),
-      ...records.map((input) =>
-        collection().prepareCreate((e) => {
-          e.amount = input.amount;
-          e.category = input.category;
-          e.note = input.note;
-          e.occurredAt = new Date(input.occurredAt);
-          e.source = input.source;
-          e.receiptImage = input.receiptImage;
-          e.createdAt = new Date(input.createdAt);
-          e.deletedAt = input.deletedAt;
-        }),
-      ),
-    );
+    await database.batch(await prepareReplaceAllExpenses(records));
   });
 }

@@ -1,42 +1,78 @@
-import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { spacing, ThemeColors, useTheme } from '../theme';
-import { TabKeepMark } from './icons';
+import { Image, StyleProp, StyleSheet, Text, TextStyle, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { fontFamily, useTheme } from '../theme';
 
 interface WordmarkProps {
   size?: number;
+  color?: string;
+  maxFontSizeMultiplier?: number;
+  style?: StyleProp<TextStyle>;
 }
 
-export function Wordmark({ size = 26 }: WordmarkProps) {
-  const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-
+export function BrandMark({ size = 26 }: { size?: number }) {
   return (
-    <View style={styles.row}>
-      <View style={[styles.badge, { width: size, height: size, borderRadius: size * 0.32 }]}>
-        <TabKeepMark size={size * 0.6} color="#FFFFFF" />
-      </View>
-      <Text style={styles.text}>TabKeep</Text>
+    <Image
+      source={require('../../assets/icon.png')}
+      style={{ width: size, height: size, borderRadius: size * 0.26 }}
+      accessibilityIgnoresInvertColors
+      accessible={false}
+    />
+  );
+}
+
+export function BrandTile({ size = 56 }: { size?: number }) {
+  const colors = useTheme();
+  const glyph = Math.round(size * 0.54);
+  return (
+    <View
+      style={[
+        styles.tile,
+        { width: size, height: size, borderRadius: size * 0.29, backgroundColor: colors.onAccent },
+      ]}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Svg
+        width={glyph}
+        height={glyph}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke={colors.accent}
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <Path d="M7 3h10v18l-5-4-5 4z" />
+      </Svg>
     </View>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    badge: {
-      backgroundColor: '#0A0A0A',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    text: {
-      color: colors.textPrimary,
-      fontSize: 15,
-      fontWeight: '700',
-      fontFamily: 'Inter_700Bold',
-    },
-  });
+export function Wordmark({ size = 26, color, maxFontSizeMultiplier = 1.2, style }: WordmarkProps) {
+  const colors = useTheme();
+  return (
+    <Text
+      style={[
+        styles.text,
+        { fontSize: size, lineHeight: Math.round(size * 1.25), color: color ?? colors.textPrimary },
+        style,
+      ]}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
+      accessibilityRole="image"
+      accessibilityLabel="TabKeep"
+    >
+      TabKeep
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  tile: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  text: {
+    fontFamily: fontFamily.bold,
+    letterSpacing: -0.2,
+  },
+});

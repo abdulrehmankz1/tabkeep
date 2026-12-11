@@ -1,70 +1,84 @@
-import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { radius, spacing, ThemeColors, useTheme } from '../theme';
+import { StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
+import { useT } from '../i18n';
+import { maxFontScale, radius, spacing, textStyles, useTheme } from '../theme';
 import { Icon } from './icons';
+import { EntranceView } from './motion/EntranceView';
+import { useSystemReduceMotion } from './motion/useSystemReduceMotion';
+import { ActionButton } from './ui/ActionButton';
 
-interface ErrorStateProps {
+export interface ErrorStateProps {
   title?: string;
   body: string;
   onRetry: () => void;
+  style?: StyleProp<ViewStyle>;
 }
 
-export function ErrorState({ title = 'Something went wrong', body, onRetry }: ErrorStateProps) {
+export function ErrorState({ title, body, onRetry, style }: ErrorStateProps) {
+  const t = useT();
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-
+  const reduceMotion = useSystemReduceMotion();
   return (
-    <View style={styles.wrap}>
-      <View style={styles.iconCircle}>
+    <EntranceView
+      enabled={!reduceMotion}
+      duration={250}
+      translateY={8}
+      style={[
+        styles.wrap,
+        { backgroundColor: colors.bgSurface, borderColor: colors.borderSoft },
+        style,
+      ]}
+      accessibilityRole="alert"
+    >
+      <EntranceView
+        enabled={!reduceMotion}
+        duration={250}
+        scale={0.9}
+        style={[styles.badge, { backgroundColor: colors.moneyOutSoft }]}
+      >
         <Icon name="warntri" size={26} color={colors.moneyOut} />
-      </View>
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.body}>{body}</Text>
-      <Pressable style={styles.retry} onPress={onRetry}>
-        <Text style={styles.retryText}>Retry</Text>
-      </Pressable>
-    </View>
+      </EntranceView>
+      <Text
+        style={[styles.title, { color: colors.textPrimary }]}
+        maxFontSizeMultiplier={maxFontScale.sheetTitle}
+      >
+        {title ?? t('common.somethingWrong')}
+      </Text>
+      <Text
+        style={[styles.body, { color: colors.textSecondary }]}
+        maxFontSizeMultiplier={maxFontScale.body}
+      >
+        {body}
+      </Text>
+      <ActionButton
+        label={t('common.retry')}
+        onPress={onRetry}
+        variant="secondary"
+        style={styles.retry}
+      />
+    </EntranceView>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    wrap: {
-      alignItems: 'center',
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.xxl + spacing.lg,
-      gap: spacing.sm + 2,
-    },
-    iconCircle: {
-      width: 64,
-      height: 64,
-      borderRadius: radius.full,
-      backgroundColor: colors.bgSurface,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: 'Inter_600SemiBold',
-    },
-    body: {
-      color: colors.textSecondary,
-      fontSize: 13,
-      textAlign: 'center',
-      lineHeight: 19,
-    },
-    retry: {
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 3,
-      paddingHorizontal: spacing.lg,
-      marginTop: spacing.xs,
-    },
-    retryText: {
-      color: colors.textPrimary,
-      fontSize: 14.5,
-      fontFamily: 'Inter_600SemiBold',
-    },
-  });
+const styles = StyleSheet.create({
+  wrap: {
+    alignItems: 'center',
+    marginHorizontal: spacing.md,
+    marginTop: spacing.xl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.lg,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    gap: spacing.sm,
+  },
+  badge: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { ...textStyles.sheetTitle, marginTop: spacing.sm, textAlign: 'center' },
+  body: { ...textStyles.body, textAlign: 'center' },
+  retry: { marginTop: spacing.md, alignSelf: 'stretch' },
+});

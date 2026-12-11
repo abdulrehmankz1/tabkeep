@@ -1,77 +1,86 @@
 import * as Sharing from 'expo-sharing';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
-import { Icon } from '../src/components/icons';
-import { CATEGORY_META } from '../src/lib/categoryMeta';
+import { useLanguage, useT } from '../src/i18n';
+import { EntranceView } from '../src/components/motion/EntranceView';
+import { RevealView } from '../src/components/motion/RevealView';
+import { useFirstReveal, useMonthSwap } from '../src/components/motion/useFirstReveal';
+import { CategoryBarRow } from '../src/components/reports/CategoryBarRow';
+import { formatPercent, labelForIso, sharePercents } from '../src/components/reports/format';
+import { SectionHead } from '../src/components/reports/SectionHead';
+import { LabRibbon } from '../src/components/charts/lab/LabRibbon';
+import {
+  ActionButton,
+  AmountText,
+  AppText,
+  Card,
+  HeroNumber,
+  MonthSwitcher,
+  ScreenHeader,
+} from '../src/components/ui';
+import { groupCategoryTotals } from '../src/lib/categories';
+import { haptics } from '../src/lib/haptics';
 import { formatAmount } from '../src/lib/money';
 import { isInMonth, monthName, monthYearLabel } from '../src/lib/monthFilter';
+import { safePush } from '../src/lib/navGuard';
 import { spendTrend } from '../src/lib/trend';
+import { useCategoryResolver } from '../src/store/useCategoriesStore';
 import { useExpensesStore } from '../src/store/useExpensesStore';
-import { usePeopleStore } from '../src/store/usePeopleStore';
 import { useSettingsStore } from '../src/store/useSettingsStore';
-import { radius, spacing, ThemeColors, useTheme } from '../src/theme';
+import { borderWidth, minTouchTarget, radius, spacing, useTheme } from '../src/theme';
 
 export default function ReportDetail() {
   const { month } = useLocalSearchParams<{ month?: string }>();
   useSettingsStore((s) => s.currencyCode);
+  const t = useT();
+  const language = useLanguage();
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const monthOffset = Math.max(0, Number(month) || 0);
-  const [offset, setOffset] = useState(monthOffset);
+  const resolveCategory = useCategoryResolver();
+  const [offset, setOffset] = useState(() => Math.max(0, Number(month) || 0));
   const cardRef = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
+  const reveal = useFirstReveal();
+  const swap = useMonthSwap(offset);
 
   const allExpenses = useExpensesStore((s) => s.expenses);
-  const allPeople = usePeopleStore((s) => s.people);
-
   const expenses = useMemo(() => allExpenses.filter((e) => !e.deletedAt), [allExpenses]);
-  const people = useMemo(() => allPeople.filter((p) => !p.deletedAt), [allPeople]);
-  const thisMonthExpenses = useMemo(() => expenses.filter((e) => isInMonth(e.date, offset)), [expenses, offset]);
-  const lastMonthExpenses = useMemo(
-    () => expenses.filter((e) => isInMonth(e.date, offset + 1)),
+  const monthExpenses = useMemo(
+    () => expenses.filter((e) => isInMonth(e.date, offset)),
+    [expenses, offset],
+  );
+  const lastMonthTotal = useMemo(
+    () =>
+      expenses
+        .filter((e) => isInMonth(e.date, offset + 1))
+        .reduce((sum, e) => sum + Math.abs(e.amount), 0),
     [expenses, offset],
   );
 
-  const categoryBreakdown = useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const e of thisMonthExpenses) {
-      totals.set(e.category, (totals.get(e.category) ?? 0) + Math.abs(e.amount));
-    }
-    return Array.from(totals.entries())
-      .map(([name, total]) => ({ name, total, ...CATEGORY_META[name] }))
-      .sort((a, b) => b.total - a.total);
-  }, [thisMonthExpenses]);
-
-  const monthTotal = categoryBreakdown.reduce((sum, c) => sum + c.total, 0);
-  const lastMonthTotal = useMemo(
-    () => lastMonthExpenses.reduce((sum, e) => sum + Math.abs(e.amount), 0),
-    [lastMonthExpenses],
+  const categories = useMemo(
+    () =>
+      groupCategoryTotals(monthExpenses).map(({ name, total }) => {
+        const { label, color } = resolveCategory(name);
+        return { name, total, label, color };
+      }),
+    [monthExpenses, resolveCategory],
   );
-  const trend = spendTrend(monthTotal, lastMonthTotal, monthName(offset + 1));
+  const monthTotal = categories.reduce((sum, c) => sum + c.total, 0);
+  const percents = useMemo(() => sharePercents(categories.map((c) => c.total)), [categories]);
+  const maxShare = monthTotal > 0 && categories.length > 0 ? categories[0].total / monthTotal : 1;
+  const cardBg = { backgroundColor: colors.bgSurface };
+  const trend = spendTrend(monthTotal, lastMonthTotal, monthName(offset + 1, language), language);
 
   const biggestDay = useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const e of thisMonthExpenses) {
-      totals.set(e.dateGroup, (totals.get(e.dateGroup) ?? 0) + Math.abs(e.amount));
-    }
-    let best: { label: string; total: number } | null = null;
-    for (const [label, total] of totals) {
-      if (!best || total > best.total) best = { label, total };
-    }
+    const byDate = new Map<string, number>();
+    for (const e of monthExpenses)
+      byDate.set(e.date, (byDate.get(e.date) ?? 0) + Math.abs(e.amount));
+    let best: { date: string; total: number } | null = null;
+    for (const [date, total] of byDate) if (!best || total > best.total) best = { date, total };
     return best;
-  }, [thisMonthExpenses]);
-
-  const outstanding = useMemo(() => {
-    return people.reduce(
-      (sum, p) =>
-        sum +
-        p.entries.reduce((s, e) => (e.direction === 'gave' ? s + e.amount : s - e.amount), 0),
-      0,
-    );
-  }, [people]);
+  }, [monthExpenses]);
 
   async function handleShare() {
     if (!cardRef.current || sharing) return;
@@ -81,213 +90,185 @@ export default function ReportDetail() {
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, { mimeType: 'image/png' });
       }
+    } catch (error) {
+      console.error('[report] share failed', error);
     } finally {
       setSharing(false);
     }
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
-          <Icon name="chevronleft" size={22} color={colors.textPrimary} />
-        </Pressable>
-        <View style={styles.monthNav}>
-          <Pressable onPress={() => setOffset((o) => o + 1)} hitSlop={8}>
-            <Icon name="chevronleft" size={16} color={colors.textSecondary} />
-          </Pressable>
-          <Text style={styles.title}>{monthName(offset)} report</Text>
-          <Pressable onPress={() => setOffset((o) => Math.max(0, o - 1))} hitSlop={8} disabled={offset === 0}>
-            <Icon name="chevronright" size={16} color={offset === 0 ? colors.border : colors.textSecondary} />
-          </Pressable>
-        </View>
-        <View style={{ width: 22 }} />
-      </View>
+    <SafeAreaView
+      style={[styles.screen, { backgroundColor: colors.bgPrimary }]}
+      edges={['top', 'bottom']}
+    >
+      <ScreenHeader title={t('reports.detail.title', { month: monthName(offset, language) })} />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <MonthSwitcher
+          style={[
+            styles.switcher,
+            { backgroundColor: colors.bgSurface, borderColor: colors.border },
+          ]}
+          label={monthYearLabel(offset, language)}
+          onPrev={() => {
+            haptics.select();
+            setOffset((o) => o + 1);
+          }}
+          onNext={() => {
+            haptics.select();
+            setOffset((o) => Math.max(0, o - 1));
+          }}
+          nextDisabled={offset === 0}
+        />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <View ref={cardRef} collapsable={false} style={styles.card}>
-          <View style={styles.totalBlock}>
-            <Text style={styles.monthLabel}>{monthYearLabel(offset)}</Text>
-            <Text style={styles.total}>{formatAmount(monthTotal)}</Text>
-            {trend && (
-              <View style={[styles.trendPill, { borderColor: trend.good ? colors.moneyIn : colors.moneyOut }]}>
-                <Text style={[styles.trendPillText, { color: trend.good ? colors.moneyIn : colors.moneyOut }]}>
-                  {trend.text}
-                </Text>
-              </View>
-            )}
-          </View>
+        <View
+          ref={cardRef}
+          collapsable={false}
+          style={[styles.capture, { backgroundColor: colors.bgPrimary }]}
+        >
+          <EntranceView key={offset} {...swap} enabled={!reveal && swap.enabled} style={styles.stack}>
+            <RevealView index={0} enabled={reveal}>
+              <Card divided={false} style={[styles.heroCard, cardBg]}>
+                <AppText variant="meta" tone="secondary" numberOfLines={1}>
+                  {t('reports.spentIn', { month: monthName(offset, language) })}
+                </AppText>
+                <HeroNumber amount={monthTotal} style={styles.hero} />
+                {trend ? (
+                  <AppText variant="caption" tone="secondary" style={styles.trend}>
+                    {trend.text}
+                  </AppText>
+                ) : null}
+                {categories.length === 0 ? (
+                  <AppText variant="caption" tone="secondary" style={styles.trend}>
+                    {t('reports.noExpensesIn', { month: monthYearLabel(offset, language) })}
+                  </AppText>
+                ) : null}
+              </Card>
+            </RevealView>
 
-          {categoryBreakdown.length > 0 && (
-            <>
-              <Text style={styles.sectionLabel}>Top categories</Text>
-              {categoryBreakdown.map((c) => (
-                <View key={c.name} style={styles.categoryRow}>
-                  <View style={styles.categoryHeaderRow}>
-                    <Text style={styles.categoryName}>{c.name}</Text>
-                    <Text style={styles.categoryAmount}>-{formatAmount(c.total)}</Text>
+            {categories.length > 0 ? (
+              <>
+                <RevealView index={1} enabled={reveal}>
+                  <LabRibbon
+                    totalText={formatAmount(monthTotal)}
+                    items={categories.map((c, i) => {
+                      const amount = formatAmount(c.total);
+                      const percent = formatPercent(c.total, monthTotal, percents[i]);
+                      return {
+                        key: c.name,
+                        label: c.label,
+                        amountText: amount,
+                        percentText: percent,
+                        value: c.total,
+                        color: c.color,
+                        accessibilityLabel: t('reports.categoryA11y', {
+                          name: c.label,
+                          amount,
+                          percent: percent.replace('%', ''),
+                        }),
+                        onPress: () =>
+                          safePush(
+                            `/expense-list?month=${offset}&category=${encodeURIComponent(c.name)}`,
+                          ),
+                      };
+                    })}
+                    footerLeft={t(
+                      monthExpenses.length === 1 ? 'reports.entries.one' : 'reports.entries.other',
+                      {
+                        count: monthExpenses.length,
+                      },
+                    )}
+                    footerRight={t(
+                      categories.length === 1
+                        ? 'reports.categories.one'
+                        : 'reports.categories.other',
+                      {
+                        count: categories.length,
+                      },
+                    )}
+                  />
+                </RevealView>
+
+                <RevealView index={2} enabled={reveal} style={styles.section}>
+                  <SectionHead title={t('reports.detail.topCategories')} style={styles.sectionHead} />
+                  <Card divided={false} style={[styles.listCard, cardBg]}>
+                    {categories.map((c, i) => (
+                      <CategoryBarRow
+                        key={c.name}
+                        label={c.label}
+                        total={c.total}
+                        share={monthTotal > 0 ? c.total / monthTotal : 0}
+                        maxShare={maxShare}
+                        pctText={formatPercent(c.total, monthTotal, percents[i])}
+                        color={c.color}
+                        index={i}
+                        reveal={reveal}
+                        onPress={() =>
+                          safePush(
+                            `/expense-list?month=${offset}&category=${encodeURIComponent(c.name)}`,
+                          )
+                        }
+                      />
+                    ))}
+                  </Card>
+                </RevealView>
+              </>
+            ) : null}
+
+            {biggestDay ? (
+              <RevealView index={3} enabled={reveal}>
+                <Card divided={false} style={[styles.biggest, cardBg]}>
+                  <View style={styles.biggestText}>
+                    <AppText variant="meta" tone="tertiary">
+                      {t('reports.detail.biggestDay')}
+                    </AppText>
+                    <AppText variant="bodyMedium">{labelForIso(biggestDay.date, language)}</AppText>
                   </View>
-                  <View style={styles.progressTrack}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        { width: `${(c.total / monthTotal) * 100}%`, backgroundColor: c.color },
-                      ]}
-                    />
-                  </View>
-                </View>
-              ))}
-            </>
-          )}
-
-          <View style={styles.divider} />
-
-          {biggestDay && (
-            <View style={styles.metaRow}>
-              <Text style={styles.metaLabel}>Biggest spending day</Text>
-              <Text style={styles.metaValue}>
-                {biggestDay.label} · {formatAmount(biggestDay.total)}
-              </Text>
-            </View>
-          )}
-          <View style={styles.metaRow}>
-            <Text style={styles.metaLabel}>Udhaar outstanding</Text>
-            <Text style={styles.metaValue}>{formatAmount(outstanding)}</Text>
-          </View>
+                  <AmountText amount={biggestDay.total} tone="neutral" role="numeric" />
+                </Card>
+              </RevealView>
+            ) : null}
+          </EntranceView>
         </View>
 
-        <Pressable style={styles.shareButton} onPress={handleShare} disabled={sharing}>
-          <Icon name="share" size={17} color={colors.bgPrimary} />
-          <Text style={styles.shareText}>{sharing ? 'Preparing…' : 'Share as image'}</Text>
-        </Pressable>
+        <ActionButton
+          style={styles.share}
+          icon="share"
+          label={sharing ? t('reports.detail.preparing') : t('reports.detail.share')}
+          loading={sharing}
+          onPress={handleShare}
+        />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.bgPrimary,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm + 2,
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: 'Inter_600SemiBold',
-    },
-    monthNav: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    content: {
-      padding: spacing.md,
-      paddingBottom: spacing.xl,
-    },
-    card: {
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.card,
-      padding: spacing.md,
-    },
-    totalBlock: {
-      marginBottom: spacing.md,
-      gap: spacing.xs,
-    },
-    monthLabel: {
-      color: colors.textSecondary,
-      fontSize: 13,
-    },
-    total: {
-      color: colors.textPrimary,
-      fontSize: 30,
-      fontFamily: 'Inter_700Bold',
-      fontVariant: ['tabular-nums'],
-    },
-    trendPill: {
-      alignSelf: 'flex-start',
-      borderWidth: 1,
-      borderRadius: radius.full,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 3,
-    },
-    trendPillText: {
-      fontSize: 11,
-      fontFamily: 'Inter_500Medium',
-    },
-    sectionLabel: {
-      color: colors.textSecondary,
-      fontSize: 12.5,
-      marginBottom: spacing.sm,
-    },
-    categoryRow: {
-      marginBottom: spacing.sm + 4,
-      gap: spacing.xs,
-    },
-    categoryHeaderRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-    },
-    categoryName: {
-      color: colors.textPrimary,
-      fontSize: 14.5,
-    },
-    categoryAmount: {
-      color: colors.textPrimary,
-      fontSize: 14.5,
-      fontFamily: 'Inter_600SemiBold',
-      fontVariant: ['tabular-nums'],
-    },
-    progressTrack: {
-      height: 6,
-      borderRadius: radius.full,
-      backgroundColor: colors.bgElevated,
-      overflow: 'hidden',
-    },
-    progressFill: {
-      height: '100%',
-      borderRadius: radius.full,
-    },
-    divider: {
-      height: 1,
-      backgroundColor: colors.border,
-      marginVertical: spacing.sm,
-    },
-    metaRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      paddingVertical: spacing.xs + 2,
-    },
-    metaLabel: {
-      color: colors.textSecondary,
-      fontSize: 13.5,
-    },
-    metaValue: {
-      color: colors.textPrimary,
-      fontSize: 13.5,
-      fontFamily: 'Inter_600SemiBold',
-      fontVariant: ['tabular-nums'],
-    },
-    shareButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.sm,
-      backgroundColor: colors.accent,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 6,
-      marginTop: spacing.lg,
-    },
-    shareText: {
-      color: colors.bgPrimary,
-      fontSize: 15,
-      fontFamily: 'Inter_600SemiBold',
-    },
-  });
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { paddingHorizontal: spacing.screen, paddingBottom: spacing.section },
+  switcher: {
+    alignSelf: 'center',
+    borderRadius: radius.pill,
+    borderWidth: borderWidth.strong,
+    minHeight: minTouchTarget,
+  },
+  capture: { paddingVertical: spacing.md },
+  stack: { gap: spacing.md },
+  section: { gap: spacing.sm },
+  sectionHead: { marginTop: 0, minHeight: 0 },
+  heroCard: { padding: spacing.screen },
+  hero: { marginTop: spacing.sm },
+  trend: { marginTop: spacing.sm },
+  listCard: { overflow: 'hidden' },
+  biggest: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    minHeight: 64,
+    padding: spacing.screen,
+  },
+  biggestText: { flexShrink: 1, gap: 2 },
+  share: { marginTop: spacing.sm },
+});

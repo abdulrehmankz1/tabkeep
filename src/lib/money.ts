@@ -6,10 +6,11 @@ import { getCurrentCurrency } from '../store/useSettingsStore';
 
 export function formatAmount(paisas: number): string {
   const currency = getCurrentCurrency();
-  const negative = paisas < 0;
-  const units = Math.abs(paisas) / 100;
+  const minor = Number.isFinite(paisas) ? Math.round(Math.abs(paisas)) : 0;
+  const negative = paisas < 0 && minor > 0;
+  const units = minor / 100;
   const formatted = units.toLocaleString(currency.locale, {
-    minimumFractionDigits: units % 1 === 0 ? 0 : 2,
+    minimumFractionDigits: minor % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   });
   return `${negative ? '-' : ''}${currency.symbol} ${formatted}`;

@@ -1,7 +1,11 @@
-import { useMemo } from 'react';
-import { Calendar, DateData } from 'react-native-calendars';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { radius, spacing, ThemeColors, useTheme } from '../theme';
+import { Calendar, DateData, LocaleConfig } from 'react-native-calendars';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Language, translate, useLanguage, useT } from '../i18n';
+import { controlHeight, fontFamily, radius, spacing, textStyles, useTheme } from '../theme';
+import { AppText } from './ui/AppText';
+import { BottomSheet } from './ui/BottomSheet';
+import { IconButton } from './ui/IconButton';
 
 interface DatePickerSheetProps {
   visible: boolean;
@@ -9,6 +13,25 @@ interface DatePickerSheetProps {
   onSelect: (date: Date) => void;
   onClose: () => void;
 }
+
+const range = (n: number, from = 0) => Array.from({ length: n }, (_, i) => i + from);
+
+function registerLocale(language: Language) {
+  LocaleConfig.locales[language] = {
+    monthNames: range(12, 1).map((m) => translate(language, `dates.monthLong.${m}`)),
+    monthNamesShort: range(12, 1).map((m) => translate(language, `dates.month.${m}`)),
+    dayNames: range(7).map((d) => translate(language, `dates.weekday.${d}`)),
+    dayNamesShort: range(7).map((d) => translate(language, `dates.weekdayShort.${d}`)),
+    today: translate(language, 'dates.today'),
+  };
+}
+
+function useCalendarLocale(language: Language) {
+  LocaleConfig.defaultLocale = language;
+}
+
+registerLocale('en');
+registerLocale('ur');
 
 function toDateString(date: Date) {
   const y = date.getFullYear();
@@ -18,78 +41,82 @@ function toDateString(date: Date) {
 }
 
 export function DatePickerSheet({ visible, date, onSelect, onClose }: DatePickerSheetProps) {
+  const language = useLanguage();
+  const t = useT();
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+
+  useCalendarLocale(language);
+
+  const today = toDateString(new Date());
+  const [shownMonth, setShownMonth] = useState(() => toDateString(date).slice(0, 7));
+
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setShownMonth(toDateString(date).slice(0, 7));
+  }
 
   function handleDayPress(day: DateData) {
-    onSelect(new Date(day.year, day.month - 1, day.day));
+    const now = new Date();
+    if (day.dateString > toDateString(now)) return;
+    const next = new Date(day.year, day.month - 1, day.day, date.getHours(), date.getMinutes());
+    onSelect(next.getTime() > now.getTime() ? now : next);
     onClose();
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <Pressable style={styles.overlayBackdrop} onPress={onClose} />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
-          <Calendar
-            current={toDateString(date)}
-            initialDate={toDateString(date)}
-            onDayPress={handleDayPress}
-            markedDates={{ [toDateString(date)]: { selected: true } }}
-            theme={{
-              calendarBackground: colors.bgSurface,
-              textSectionTitleColor: colors.textSecondary,
-              dayTextColor: colors.textPrimary,
-              textDisabledColor: colors.border,
-              todayTextColor: colors.textPrimary,
-              todayBackgroundColor: colors.bgElevated,
-              selectedDayBackgroundColor: colors.accent,
-              selectedDayTextColor: colors.bgPrimary,
-              monthTextColor: colors.textPrimary,
-              arrowColor: colors.textPrimary,
-              textDayFontFamily: 'Inter_400Regular',
-              textMonthFontFamily: 'Inter_600SemiBold',
-              textDayHeaderFontFamily: 'Inter_500Medium',
-              textDayFontSize: 14,
-              textMonthFontSize: 15,
-              textDayHeaderFontSize: 11,
-            }}
-            style={styles.calendar}
-          />
-        </View>
+    <BottomSheet visible={visible} onClose={onClose}>
+      <View style={styles.header}>
+        <AppText variant="sheetTitle" accessibilityRole="header" style={styles.title}>
+          {t('expenses.selectDate')}
+        </AppText>
+        <IconButton icon="x" accessibilityLabel={t('expenses.close')} onPress={onClose} />
       </View>
-    </Modal>
+      <Calendar
+        key={language}
+        current={toDateString(date)}
+        initialDate={toDateString(date)}
+        maxDate={today}
+        disableAllTouchEventsForDisabledDays
+        disableArrowRight={shownMonth >= today.slice(0, 7)}
+        onMonthChange={(m: DateData) => setShownMonth(m.dateString.slice(0, 7))}
+        onDayPress={handleDayPress}
+        markedDates={{ [toDateString(date)]: { selected: true } }}
+        style={[styles.calendar, { backgroundColor: colors.bgElevated }]}
+        theme={{
+          calendarBackground: colors.bgElevated,
+          textSectionTitleColor: colors.textTertiary,
+          dayTextColor: colors.textPrimary,
+          textDisabledColor: colors.border,
+          todayTextColor: colors.textPrimary,
+          todayBackgroundColor: colors.bgSurfaceAlt,
+          selectedDayBackgroundColor: colors.textPrimary,
+          selectedDayTextColor: colors.bgPrimary,
+          monthTextColor: colors.textPrimary,
+          arrowColor: colors.textPrimary,
+          disabledArrowColor: colors.border,
+          textDayFontFamily: fontFamily.bodyMedium,
+          textMonthFontFamily: fontFamily.bodySemiBold,
+          textDayHeaderFontFamily: fontFamily.bodyMedium,
+          textDayFontSize: textStyles.body.fontSize,
+          textMonthFontSize: textStyles.subtitle.fontSize,
+          textDayHeaderFontSize: textStyles.meta.fontSize,
+          textDayFontWeight: '400',
+          textMonthFontWeight: '400',
+          textDayHeaderFontWeight: '400',
+        }}
+      />
+    </BottomSheet>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    overlay: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    overlayBackdrop: {
-      ...StyleSheet.absoluteFill,
-      backgroundColor: 'rgba(0,0,0,0.55)',
-    },
-    sheet: {
-      backgroundColor: colors.bgSurface,
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
-      paddingBottom: spacing.lg,
-    },
-    handle: {
-      width: 36,
-      height: 4,
-      borderRadius: radius.full,
-      backgroundColor: colors.border,
-      alignSelf: 'center',
-      marginTop: 10,
-      marginBottom: 6,
-    },
-    calendar: {
-      borderRadius: radius.card,
-      paddingBottom: spacing.sm,
-    },
-  });
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: controlHeight.iconButton,
+    marginRight: -spacing.sm,
+  },
+  title: { flex: 1 },
+  calendar: { borderRadius: radius.card, paddingTop: spacing.xs },
+});

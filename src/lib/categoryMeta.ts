@@ -1,9 +1,17 @@
 import { IconName } from '../components/icons';
 
 export const CATEGORY_META: Record<string, { color: string; icon: IconName }> = {
-  Food: { color: '#8B5CF6', icon: 'coffee' },
-  Rent: { color: '#EC4899', icon: 'building' },
-  Bills: { color: '#14B8A6', icon: 'zap' },
-  Transport: { color: '#F97316', icon: 'truck' },
-  Other: { color: '#6B7280', icon: 'zap' },
+  Food: { color: '#E3B35E', icon: 'utensils' },
+  Rent: { color: '#8FB3E0', icon: 'building' },
+  Bills: { color: '#69CDB7', icon: 'zap' },
+  Transport: { color: '#C79BDA', icon: 'truck' },
+  Other: { color: '#A9B0A8', icon: 'tag' },
+};
+
+export const CATEGORY_META_LIGHT: Record<string, string> = {
+  Food: '#9A6212',
+  Rent: '#2F5D8A',
+  Bills: '#1F7A6B',
+  Transport: '#7A4E8C',
+  Other: '#5E655F',
 };

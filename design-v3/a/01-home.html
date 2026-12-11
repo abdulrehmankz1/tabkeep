@@ -1,0 +1,105 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>01-home</title><style>
+:root{--bg:#F4F5F1;--surf:#FFFFFF;--alt:#E9EBE6;--tx:#0E1210;--tx2:#454B46;--tx3:#5C635D;--bd:#D5D9D2;--bds:#E4E7E0;
+--in:#136C3A;--out:#B3261E;--acc:#CFF560;--onacc:#0E1210;--insoft:#DDEFE3;--outsoft:#F8E1DF;--ink:#0E1210;--onink:#F4F5F1;--key:#EDEFE9;
+--c1:#2F5D8A;--c2:#9A6212;--c3:#1F7A6B;--c4:#5E655F;--brand:#0E1210;--shadow:rgba(14,18,16,.10)}
+.dark{--bg:#0C0F0D;--surf:#151916;--alt:#1E231F;--tx:#F2F4EF;--tx2:#B6BCB5;--tx3:#98A097;--bd:#2E352F;--bds:#222823;
+--in:#5FD59C;--out:#FF8C84;--acc:#D4F66A;--insoft:#143323;--outsoft:#3A1D1B;--ink:#F2F4EF;--onink:#0C0F0D;--key:#1E231F;
+--c1:#8FB3E0;--c2:#E3B35E;--c3:#69CDB7;--c4:#A9B0A8;--brand:#D4F66A;--shadow:rgba(0,0,0,.5)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:390px;height:844px;overflow:hidden;background:var(--bg)}
+body{font-family:Inter,"Segoe UI",system-ui,sans-serif;color:var(--tx);font-size:15px;line-height:22px;-webkit-font-smoothing:antialiased}
+.phone{position:relative;width:390px;height:844px;overflow:hidden;background:var(--bg)}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sb{height:44px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:15px}
+.sb .r{display:flex;gap:6px;align-items:center}
+.sb .bat{width:24px;height:12px;border:1.5px solid var(--tx);border-radius:4px;position:relative}
+.sb .bat:after{content:"";position:absolute;left:1.5px;top:1.5px;bottom:1.5px;width:14px;background:var(--tx);border-radius:2px}
+.sb .sig{display:flex;gap:2px;align-items:flex-end;height:12px}.sb .sig b{width:3px;background:var(--tx);border-radius:1px}
+.hdr{height:56px;padding:0 16px;display:flex;align-items:center;justify-content:space-between}
+.hdr h1{font-size:24px;line-height:32px;font-weight:700;letter-spacing:-.3px}
+.ib{width:48px;height:48px;border-radius:999px;background:var(--surf);display:flex;align-items:center;justify-content:center;border:1px solid var(--bds)}
+.ib.plain{background:transparent;border-color:transparent}
+.pill-sync{height:36px;padding:0 12px 0 10px;border-radius:999px;background:var(--surf);border:1px solid var(--bds);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--tx2)}
+.pill-sync i{width:8px;height:8px;border-radius:50%;background:var(--in)}
+.who{display:flex;align-items:center;gap:12px}
+.av{width:44px;height:44px;border-radius:999px;background:var(--alt);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;color:var(--tx);flex:none}
+.av.lg{width:80px;height:80px;font-size:28px;background:var(--ink);color:var(--onink)}
+.av.in{background:var(--insoft);color:var(--in)}.av.out{background:var(--outsoft);color:var(--out)}
+.hi{font-size:13px;line-height:18px;color:var(--tx2)}.nm{font-size:17px;line-height:24px;font-weight:600}
+.scroll{position:absolute;left:0;right:0;overflow:hidden;padding:0 16px}
+.card{background:var(--surf);border-radius:24px;padding:20px;border:1px solid var(--bds)}
+.center{text-align:center}
+.lbl{font-size:13px;line-height:18px;font-weight:500;color:var(--tx2)}
+.amt{font-variant-numeric:tabular-nums lining-nums;font-weight:600;letter-spacing:-.5px;white-space:nowrap}
+.amt small{font-size:.58em;font-weight:500;color:var(--tx2);margin-right:4px;letter-spacing:0}
+.hero{font-size:38px;line-height:46px}
+.in{color:var(--in)}.out{color:var(--out)}
+.meta{font-size:12px;line-height:17px;font-weight:500;color:var(--tx3)}
+.cap{font-size:13px;line-height:18px;color:var(--tx2)}
+.acts{display:flex;justify-content:space-between;padding:0 4px}
+.act{width:68px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px;line-height:18px;font-weight:500}
+.act .c{width:56px;height:56px;border-radius:999px;background:var(--alt);display:flex;align-items:center;justify-content:center}
+.act .c.ink{background:var(--ink);color:var(--onink)}
+.sect{display:flex;justify-content:space-between;align-items:center;height:48px}
+.sect h2{font-size:18px;line-height:25px;font-weight:600}
+.sect a{font-size:13px;font-weight:600;color:var(--brand);display:flex;align-items:center;gap:2px}
+.sect a svg{width:16px;height:16px}
+.day{font-size:12px;line-height:17px;font-weight:600;color:var(--tx3);padding:8px 0 4px;display:flex;align-items:center;gap:12px}
+.day:after{content:"";flex:1;height:1px;background:var(--bds)}
+.row{display:flex;align-items:center;gap:12px;height:64px}
+.row .t{flex:1;min-width:0}
+.row .t b{display:block;font-weight:600;font-size:15px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t span{display:block;font-size:13px;line-height:18px;color:var(--tx2)}
+.row .e{text-align:right}
+.row .e .amt{font-size:16px;line-height:22px;letter-spacing:0}
+.row .e span:not(.amt){display:block;font-size:12px;line-height:17px;color:var(--tx3);font-weight:500}
+.chips{display:flex;gap:8px}
+.chip{height:36px;padding:0 16px;border-radius:999px;background:var(--alt);font-size:13px;font-weight:600;color:var(--tx2);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.chip.on{background:var(--ink);color:var(--onink)}
+.chip svg{width:16px;height:16px}
+.nav{position:absolute;left:0;right:0;bottom:0;height:84px;background:var(--surf);border-top:1px solid var(--bds);display:flex;padding:0 8px}
+.nav .tb{flex:1;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;line-height:16px;font-weight:600;color:var(--tx3)}
+.nav .tb .ind{width:56px;height:32px;border-radius:999px;display:flex;align-items:center;justify-content:center}
+.nav .tb.on{color:var(--tx)}.nav .tb.on .ind{background:var(--alt)}
+.nav .slot{flex:1;display:flex;justify-content:center}
+.fab{margin-top:-24px;width:64px;height:64px;border-radius:50%;background:var(--surf);display:flex;align-items:center;justify-content:center}
+.fab b{width:56px;height:56px;border-radius:50%;background:var(--acc);color:var(--onacc);display:flex;align-items:center;justify-content:center}
+.fab b svg{width:26px;height:26px}
+.hind{position:absolute;bottom:8px;left:50%;margin-left:-67px;width:134px;height:5px;border-radius:3px;background:var(--tx)}
+.btn{height:52px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:600}
+.btn.acc{background:var(--acc);color:var(--onacc)}
+.btn.alt{background:var(--alt);color:var(--tx)}
+.field{height:56px;border-radius:999px;background:var(--alt);display:flex;align-items:center;gap:12px;padding:0 20px;font-size:16px;color:var(--tx)}
+.field svg{color:var(--tx3);width:20px;height:20px}
+.field .ph{color:var(--tx3)}
+.stack{display:flex;height:8px;border-radius:999px;overflow:hidden;gap:2px}
+.stack i{display:block;height:100%}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
+</style></head><body class=""><div class="phone"><div class="sb"><span>9:41</span><div class="r"><div class="sig"><b style="height:4px"></b><b style="height:6px"></b><b style="height:9px"></b><b style="height:12px"></b></div><div class="bat"></div></div></div>
+<div class="hdr"><div class="who"><div class="av" style="background:var(--ink);color:var(--onink)">A</div><div><div class="hi">Assalam o Alaikum</div><div class="nm">Areesh</div></div></div>
+<div class="pill-sync"><i></i>Synced</div></div>
+<div class="scroll" style="top:100px;bottom:84px">
+<div class="card" style="padding:20px 16px 16px">
+ <div class="center"><div class="lbl">Spent in December</div>
+ <div class="amt hero" style="margin-top:2px"><span class="amt "><small>Rs</small>48,250</span></div>
+ <div class="cap" style="margin-top:2px">86 entries &middot; day 9 of 31 &middot; Today <b style="font-weight:600;color:var(--tx)">Rs 1,850</b></div></div>
+ <div style="margin:16px 4px 0"><div class="stack"><i style="width:38%;background:var(--c1)"></i><i style="width:27%;background:var(--c2)"></i><i style="width:21%;background:var(--c3)"></i><i style="width:14%;background:var(--c4)"></i></div>
+ <div style="display:flex;justify-content:space-between;margin-top:8px"><span class="meta" style="display:flex;align-items:center"><span class="dot" style="background:var(--c1)"></span>Food 38%</span><span class="meta" style="display:flex;align-items:center"><span class="dot" style="background:var(--c2)"></span>Fuel 27%</span><span class="meta" style="display:flex;align-items:center"><span class="dot" style="background:var(--c3)"></span>Bills 21%</span><span class="meta" style="display:flex;align-items:center"><span class="dot" style="background:var(--c4)"></span>Other 14%</span></div></div>
+ <div class="acts" style="margin-top:20px">
+  <div class="act"><div class="c ink"><svg class="i " viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>Add</div>
+  <div class="act"><div class="c"><svg class="i " viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></svg></div>Scan</div>
+  <div class="act"><div class="c"><svg class="i " viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg></div>Gave</div>
+  <div class="act"><div class="c"><svg class="i " viewBox="0 0 24 24"><path d="M17 7L7 17M16 17H7V8"/></svg></div>Got</div>
+ </div>
+</div>
+<div style="display:flex;gap:8px;margin-top:12px">
+ <div class="card" style="flex:1;padding:12px 16px"><div class="lbl" style="display:flex;align-items:center;gap:4px"><svg class="i " viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M17 7L7 17M16 17H7V8"/></svg>You'll receive</div><div style="font-size:20px;line-height:26px" class="amt in">+Rs 42,500</div></div>
+ <div class="card" style="flex:1;padding:12px 16px"><div class="lbl" style="display:flex;align-items:center;gap:4px"><svg class="i " viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M7 17L17 7M8 7h9v9"/></svg>You'll pay</div><div style="font-size:20px;line-height:26px" class="amt out">-Rs 8,000</div></div>
+</div>
+<div class="sect" style="margin-top:4px"><h2>Recent</h2><a>View all <svg class="i " viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></a></div>
+<div class="day" style="padding-top:0">TODAY</div>
+<div class="row"><div class="av"><svg class="i " viewBox="0 0 24 24" style="width:22px;height:22px"><path d="M7 3v8a2 2 0 0 0 2 2v8M5 3v6M9 3v6M16 21V3c-2.500 1.500-3 4.500-3 8h3"/></svg></div><div class="t"><b>Biryani with Bilal</b><span>Food &middot; 1:20 PM</span></div><div class="e"><span class="amt out">-Rs 1,250</span><span>Expense</span></div></div>
+<div class="row"><div class="av"><svg class="i " viewBox="0 0 24 24" style="width:22px;height:22px"><path d="M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M3 20h13"/><path d="M14 9h2.500a1.500 1.500 0 0 1 1.500 1.500V16a1.500 1.500 0 0 0 3 0V9l-3-3"/><path d="M7.500 8h4"/></svg></div><div class="t"><b>Petrol</b><span>Fuel &middot; 9:05 AM</span></div><div class="e"><span class="amt out">-Rs 600</span><span>Expense</span></div></div>
+<div class="row"><div class="av"><svg class="i " viewBox="0 0 24 24" style="width:22px;height:22px"><path d="M13 3L5 13.500h6L10 21l8-10.500h-6z"/></svg></div><div class="t"><b>K-Electric bill</b><span>Bills &middot; Yesterday</span></div><div class="e"><span class="amt out">-Rs 8,420</span><span>Expense</span></div></div>
+</div>
+<div class="nav"><div class="tb on"><div class="ind"><svg class="i " viewBox="0 0 24 24" style="width:22px;height:22px"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg></div>Home</div><div class="tb"><div class="ind"><svg class="i " viewBox="0 0 24 24" style="width:22px;height:22px"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.500 2.4 6.500 6"/><path d="M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.500 2.600 3.500 5.500"/></svg></div>People</div><div class="slot"><div class="fab"><b><svg class="i " viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></b></div></div><div class="tb"><div class="ind"><svg class="i " viewBox="0 0 24 24" style="width:22px;height:22px"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>Reports</div><div class="tb"><div class="ind"><svg class="i " viewBox="0 0 24 24" style="width:22px;height:22px"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.600-7 8-7s8 3 8 7"/></svg></div>Account</div></div><div class="hind"></div></div></body></html>

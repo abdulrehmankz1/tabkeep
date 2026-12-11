@@ -1,29 +1,42 @@
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Wordmark } from '../../src/components/Wordmark';
+import { MIN_PASSWORD_LENGTH } from '../../src/lib/validateEmail';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { AuthError, AuthField, AuthShell, authPrimaryButton, useResetOnBlur } from '../../src/components/auth/AuthKit';
+import { ActionButton } from '../../src/components/ui/ActionButton';
 import { haptics } from '../../src/lib/haptics';
 import { useAppFlowStore } from '../../src/store/useAppFlowStore';
 import { useDialogStore } from '../../src/store/useDialogStore';
-import { radius, spacing, ThemeColors, useTheme } from '../../src/theme';
+import { useT } from '../../src/i18n';
 
 export default function ResetPassword() {
+  const t = useT();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const updatePassword = useAppFlowStore((s) => s.updatePassword);
-  const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const signOut = useAppFlowStore((s) => s.signOut);
+  const passwordRecovery = useAppFlowStore((s) => s.passwordRecovery);
+
+  const formKey = useResetOnBlur(() => {
+    setPassword('');
+    setConfirmPassword('');
+    setError(null);
+    setSubmitting(false);
+  });
+
+  useEffect(() => {
+    if (!passwordRecovery) router.replace('/sign-in');
+  }, [passwordRecovery]);
 
   async function handleUpdatePassword() {
     if (submitting || !password || !confirmPassword) return;
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(t('auth.reset.tooShort'));
       return;
     }
     if (password !== confirmPassword) {
-      setError('Passwords do not match.');
+      setError(t('auth.reset.mismatch'));
       return;
     }
     setSubmitting(true);
@@ -36,117 +49,63 @@ export default function ResetPassword() {
     }
     haptics.success();
     useDialogStore.getState().show({
-      title: 'Password updated',
-      message: 'Your password has been changed.',
-      confirmText: 'Continue',
+      title: t('auth.reset.updated'),
+      message: t('auth.reset.updatedMsg'),
+      confirmText: t('common.continue'),
       onConfirm: () => {},
     });
   }
 
+  async function handleCancel() {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await signOut();
+      router.replace('/sign-in');
+    } catch {
+      setError(t('auth.reset.cancelFailed'));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.content}>
-        <View style={styles.brandRow}>
-          <Wordmark size={30} />
-        </View>
-        <Text style={styles.title}>Set a new password</Text>
-        <Text style={styles.subtitle}>Choose a new password for your account.</Text>
+    <AuthShell title={t('auth.reset.title')} subtitle={t('auth.reset.subtitle')}>
+      <AuthField
+        key={`password-${formKey}`}
+        label={t('auth.reset.newPassword')}
+        value={password}
+        onChangeText={(text) => {
+          setPassword(text);
+          setError(null);
+        }}
+        secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
+      />
+      <AuthField
+        key={`confirm-${formKey}`}
+        label={t('auth.reset.confirmPassword')}
+        value={confirmPassword}
+        onChangeText={(text) => {
+          setConfirmPassword(text);
+          setError(null);
+        }}
+        secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
+      />
 
-        <TextInput
-          value={password}
-          onChangeText={(text) => {
-            setPassword(text);
-            setError(null);
-          }}
-          placeholder="New password"
-          placeholderTextColor={colors.textSecondary}
-          secureTextEntry
-          style={styles.input}
-        />
-        <TextInput
-          value={confirmPassword}
-          onChangeText={(text) => {
-            setConfirmPassword(text);
-            setError(null);
-          }}
-          placeholder="Confirm new password"
-          placeholderTextColor={colors.textSecondary}
-          secureTextEntry
-          style={styles.input}
-        />
+      <AuthError message={error} />
 
-        {!!error && <Text style={styles.error}>{error}</Text>}
-
-        <Pressable
-          style={[
-            styles.primaryButton,
-            (submitting || !password || !confirmPassword) && styles.primaryButtonDisabled,
-          ]}
-          onPress={handleUpdatePassword}
-          disabled={submitting || !password || !confirmPassword}
-        >
-          {submitting ? (
-            <ActivityIndicator color={colors.bgPrimary} />
-          ) : (
-            <Text style={styles.primaryButtonText}>Update password</Text>
-          )}
-        </Pressable>
-      </View>
-    </SafeAreaView>
+      <ActionButton
+        label={t('auth.reset.update')}
+        onPress={handleUpdatePassword}
+        style={authPrimaryButton}
+        disabled={submitting || !password || !confirmPassword}
+        loading={submitting}
+      />
+      <ActionButton label={t('common.cancel')} onPress={handleCancel} variant="ghost" disabled={submitting} />
+    </AuthShell>
   );
 }
-
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.bgPrimary,
-    },
-    content: {
-      flex: 1,
-      justifyContent: 'center',
-      paddingHorizontal: spacing.md,
-      gap: spacing.sm + 6,
-    },
-    brandRow: {
-      marginBottom: spacing.lg,
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: 26,
-      fontWeight: '700',
-      fontFamily: 'Inter_700Bold',
-    },
-    subtitle: {
-      color: colors.textSecondary,
-      fontSize: 14,
-      marginBottom: spacing.sm,
-    },
-    error: {
-      color: colors.moneyOut,
-      fontSize: 13,
-    },
-    input: {
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.button,
-      padding: spacing.sm + 3,
-      color: colors.textPrimary,
-      fontSize: 15,
-    },
-    primaryButton: {
-      backgroundColor: colors.accent,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 7,
-      alignItems: 'center',
-      marginTop: spacing.xs,
-    },
-    primaryButtonDisabled: {
-      opacity: 0.5,
-    },
-    primaryButtonText: {
-      color: colors.bgPrimary,
-      fontSize: 15,
-      fontWeight: '600',
-      fontFamily: 'Inter_600SemiBold',
-    },
-  });

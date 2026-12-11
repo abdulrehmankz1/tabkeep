@@ -1,21 +1,32 @@
-import { Link, router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Wordmark } from '../../src/components/Wordmark';
+import { useState } from 'react';
+import {
+  AuthError,
+  AuthField,
+  AuthFooter,
+  AuthLink,
+  AuthShell,
+  authPrimaryButton,
+  useResetOnBlur,
+} from '../../src/components/auth/AuthKit';
+import { ActionButton } from '../../src/components/ui/ActionButton';
+import { useT } from '../../src/i18n';
 import { haptics } from '../../src/lib/haptics';
+import { safePush, safeReplace } from '../../src/lib/navGuard';
 import { useAppFlowStore } from '../../src/store/useAppFlowStore';
-import { useDialogStore } from '../../src/store/useDialogStore';
-import { radius, spacing, ThemeColors, useTheme } from '../../src/theme';
 
 export default function SignIn() {
+  const t = useT();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const signIn = useAppFlowStore((s) => s.signIn);
-  const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const formKey = useResetOnBlur(() => {
+    setEmail('');
+    setPassword('');
+    setError(null);
+    setSubmitting(false);
+  });
 
   async function handleSignIn() {
     if (submitting || !email.trim() || !password) return;
@@ -30,174 +41,66 @@ export default function SignIn() {
     haptics.success();
   }
 
-  function handleGoogleSignIn() {
-    useDialogStore.getState().show({
-      title: 'Continue with Google',
-      message: 'Google sign-in is coming soon — use email and password for now.',
-      confirmText: 'Got it',
-      onConfirm: () => {},
-    });
-  }
+  const disabled = submitting || !email.trim() || !password;
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.content}>
-        <View style={styles.brandRow}>
-          <Wordmark size={30} />
-        </View>
-        <Text style={styles.title}>Welcome back</Text>
-        <Text style={styles.subtitle}>Sign in to keep tabs on every rupee.</Text>
-
-        <TextInput
-          value={email}
-          onChangeText={(text) => {
-            setEmail(text);
-            setError(null);
-          }}
-          placeholder="Email"
-          placeholderTextColor={colors.textSecondary}
-          autoCapitalize="none"
-          keyboardType="email-address"
-          style={styles.input}
+    <AuthShell
+      title={t('auth.signIn.title')}
+      subtitle={t('auth.signIn.subtitle')}
+      footer={
+        <AuthFooter
+          prompt={t('auth.newHere')}
+          action={t('auth.createAccount')}
+          onPress={() => safeReplace('/sign-up')}
         />
-        <TextInput
-          value={password}
-          onChangeText={(text) => {
-            setPassword(text);
-            setError(null);
-          }}
-          placeholder="Password"
-          placeholderTextColor={colors.textSecondary}
-          secureTextEntry
-          style={styles.input}
-        />
+      }
+    >
+      <AuthField
+        key={`email-${formKey}`}
+        label={t('auth.email')}
+        placeholder={t('auth.email.placeholder')}
+        value={email}
+        onChangeText={(text) => {
+          setEmail(text);
+          setError(null);
+        }}
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        textContentType="emailAddress"
+      />
+      <AuthField
+        key={`password-${formKey}`}
+        label={t('auth.password')}
+        placeholder={t('auth.password.placeholder')}
+        value={password}
+        onChangeText={(text) => {
+          setPassword(text);
+          setError(null);
+        }}
+        secureTextEntry
+        autoComplete="current-password"
+        textContentType="password"
+      />
 
-        {!!error && <Text style={styles.error}>{error}</Text>}
+      <AuthLink
+        align="right"
+        label={t('auth.forgotPassword')}
+        onPress={() => {
+          haptics.tap();
+          safePush('/forgot-password');
+        }}
+      />
 
-        <Pressable
-          onPress={() => {
-            haptics.tap();
-            router.push('/forgot-password');
-          }}
-          hitSlop={6}
-        >
-          <Text style={styles.forgotPassword}>Forgot password?</Text>
-        </Pressable>
+      <AuthError message={error} />
 
-        <Pressable
-          style={[styles.primaryButton, (submitting || !email.trim() || !password) && styles.primaryButtonDisabled]}
-          onPress={handleSignIn}
-          disabled={submitting || !email.trim() || !password}
-        >
-          {submitting ? (
-            <ActivityIndicator color={colors.bgPrimary} />
-          ) : (
-            <Text style={styles.primaryButtonText}>Sign in</Text>
-          )}
-        </Pressable>
-
-        <Pressable style={styles.secondaryButton} onPress={handleGoogleSignIn}>
-          <Text style={styles.secondaryButtonText}>Continue with Google</Text>
-        </Pressable>
-
-        <View style={styles.footerRow}>
-          <Text style={styles.footerText}>New here? </Text>
-          <Link href="/sign-up" asChild>
-            <Pressable>
-              <Text style={styles.footerLink}>Create an account</Text>
-            </Pressable>
-          </Link>
-        </View>
-      </View>
-    </SafeAreaView>
+      <ActionButton
+        label={t('auth.signIn.button')}
+        onPress={handleSignIn}
+        style={authPrimaryButton}
+        disabled={disabled}
+        loading={submitting}
+      />
+    </AuthShell>
   );
 }
-
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.bgPrimary,
-    },
-    content: {
-      flex: 1,
-      justifyContent: 'center',
-      paddingHorizontal: spacing.md,
-      gap: spacing.sm + 6,
-    },
-    brandRow: {
-      marginBottom: spacing.lg,
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: 26,
-      fontWeight: '700',
-      fontFamily: 'Inter_700Bold',
-    },
-    subtitle: {
-      color: colors.textSecondary,
-      fontSize: 14,
-      marginBottom: spacing.sm,
-    },
-    error: {
-      color: colors.moneyOut,
-      fontSize: 13,
-    },
-    input: {
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.button,
-      padding: spacing.sm + 3,
-      color: colors.textPrimary,
-      fontSize: 15,
-    },
-    forgotPassword: {
-      color: colors.textPrimary,
-      fontSize: 13,
-      fontWeight: '600',
-      fontFamily: 'Inter_600SemiBold',
-    },
-    primaryButton: {
-      backgroundColor: colors.accent,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 7,
-      alignItems: 'center',
-      marginTop: spacing.xs,
-    },
-    primaryButtonDisabled: {
-      opacity: 0.5,
-    },
-    primaryButtonText: {
-      color: colors.bgPrimary,
-      fontSize: 15,
-      fontWeight: '600',
-      fontFamily: 'Inter_600SemiBold',
-    },
-    secondaryButton: {
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 6,
-      alignItems: 'center',
-    },
-    secondaryButtonText: {
-      color: colors.textPrimary,
-      fontSize: 14,
-      fontWeight: '500',
-      fontFamily: 'Inter_500Medium',
-    },
-    footerRow: {
-      flexDirection: 'row',
-      justifyContent: 'center',
-      marginTop: spacing.md,
-    },
-    footerText: {
-      color: colors.textSecondary,
-      fontSize: 13,
-    },
-    footerLink: {
-      color: colors.textPrimary,
-      fontSize: 13,
-      fontWeight: '600',
-      fontFamily: 'Inter_600SemiBold',
-    },
-  });

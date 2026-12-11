@@ -1,0 +1,20 @@
+TabKeep app icon - concept C ("Foil Coin")
+
+Rationale: one lavender brand coin with an amber foil inlay ring and a hard darker-lavender bottom edge, like the app's coin FAB and its pressed keypad keys, carrying a heavy ink "T", so it reads as "money you keep track of" at any size without clip-art or currency signs.
+
+Colours
+  Background ink      #121118 (edges) -> #26233A (soft top-centre glow)   = paper / bgPrimary
+  Coin face (centre)  #E2DBFF highlight -> #B9ABFF (brand) -> #9381EE shade
+  Coin rim            #CBC0FF -> #8471E2
+  Coin edge (press)   #5B4BB8 -> #2A225E at the sides
+  Foil inlay ring     #B06E1C -> #F0B254 (foil) -> #FFDE9C shine
+  Glyph "T"           #15122B (onBrand)
+  Drop shadow         black, 55%, blurred
+
+Files
+  icon.png                     1024 opaque, full-bleed, coin radius ~35% of the tile
+  android-icon-foreground.png  1024 transparent, coin within ~278px of the centre (safe zone is 338px)
+  android-icon-background.png  1024 ink with a very soft radial glow
+  android-icon-monochrome.png  1024 transparent white coin silhouette, with the ring and the T knocked out
+  preview.png                  sizes 512/192/96/48, squircle + circle masks on dark and light wallpapers, themed monochrome
+  generate.py / preview.py     the scripts that made the files (python generate.py <outdir>; python preview.py <outdir>)

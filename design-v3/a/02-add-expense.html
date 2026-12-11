@@ -1,0 +1,94 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>02-add-expense</title><style>
+:root{--bg:#F4F5F1;--surf:#FFFFFF;--alt:#E9EBE6;--tx:#0E1210;--tx2:#454B46;--tx3:#5C635D;--bd:#D5D9D2;--bds:#E4E7E0;
+--in:#136C3A;--out:#B3261E;--acc:#CFF560;--onacc:#0E1210;--insoft:#DDEFE3;--outsoft:#F8E1DF;--ink:#0E1210;--onink:#F4F5F1;--key:#EDEFE9;
+--c1:#2F5D8A;--c2:#9A6212;--c3:#1F7A6B;--c4:#5E655F;--brand:#0E1210;--shadow:rgba(14,18,16,.10)}
+.dark{--bg:#0C0F0D;--surf:#151916;--alt:#1E231F;--tx:#F2F4EF;--tx2:#B6BCB5;--tx3:#98A097;--bd:#2E352F;--bds:#222823;
+--in:#5FD59C;--out:#FF8C84;--acc:#D4F66A;--insoft:#143323;--outsoft:#3A1D1B;--ink:#F2F4EF;--onink:#0C0F0D;--key:#1E231F;
+--c1:#8FB3E0;--c2:#E3B35E;--c3:#69CDB7;--c4:#A9B0A8;--brand:#D4F66A;--shadow:rgba(0,0,0,.5)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:390px;height:844px;overflow:hidden;background:var(--bg)}
+body{font-family:Inter,"Segoe UI",system-ui,sans-serif;color:var(--tx);font-size:15px;line-height:22px;-webkit-font-smoothing:antialiased}
+.phone{position:relative;width:390px;height:844px;overflow:hidden;background:var(--bg)}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sb{height:44px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:15px}
+.sb .r{display:flex;gap:6px;align-items:center}
+.sb .bat{width:24px;height:12px;border:1.5px solid var(--tx);border-radius:4px;position:relative}
+.sb .bat:after{content:"";position:absolute;left:1.5px;top:1.5px;bottom:1.5px;width:14px;background:var(--tx);border-radius:2px}
+.sb .sig{display:flex;gap:2px;align-items:flex-end;height:12px}.sb .sig b{width:3px;background:var(--tx);border-radius:1px}
+.hdr{height:56px;padding:0 16px;display:flex;align-items:center;justify-content:space-between}
+.hdr h1{font-size:24px;line-height:32px;font-weight:700;letter-spacing:-.3px}
+.ib{width:48px;height:48px;border-radius:999px;background:var(--surf);display:flex;align-items:center;justify-content:center;border:1px solid var(--bds)}
+.ib.plain{background:transparent;border-color:transparent}
+.pill-sync{height:36px;padding:0 12px 0 10px;border-radius:999px;background:var(--surf);border:1px solid var(--bds);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--tx2)}
+.pill-sync i{width:8px;height:8px;border-radius:50%;background:var(--in)}
+.who{display:flex;align-items:center;gap:12px}
+.av{width:44px;height:44px;border-radius:999px;background:var(--alt);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;color:var(--tx);flex:none}
+.av.lg{width:80px;height:80px;font-size:28px;background:var(--ink);color:var(--onink)}
+.av.in{background:var(--insoft);color:var(--in)}.av.out{background:var(--outsoft);color:var(--out)}
+.hi{font-size:13px;line-height:18px;color:var(--tx2)}.nm{font-size:17px;line-height:24px;font-weight:600}
+.scroll{position:absolute;left:0;right:0;overflow:hidden;padding:0 16px}
+.card{background:var(--surf);border-radius:24px;padding:20px;border:1px solid var(--bds)}
+.center{text-align:center}
+.lbl{font-size:13px;line-height:18px;font-weight:500;color:var(--tx2)}
+.amt{font-variant-numeric:tabular-nums lining-nums;font-weight:600;letter-spacing:-.5px;white-space:nowrap}
+.amt small{font-size:.58em;font-weight:500;color:var(--tx2);margin-right:4px;letter-spacing:0}
+.hero{font-size:38px;line-height:46px}
+.in{color:var(--in)}.out{color:var(--out)}
+.meta{font-size:12px;line-height:17px;font-weight:500;color:var(--tx3)}
+.cap{font-size:13px;line-height:18px;color:var(--tx2)}
+.acts{display:flex;justify-content:space-between;padding:0 4px}
+.act{width:68px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px;line-height:18px;font-weight:500}
+.act .c{width:56px;height:56px;border-radius:999px;background:var(--alt);display:flex;align-items:center;justify-content:center}
+.act .c.ink{background:var(--ink);color:var(--onink)}
+.sect{display:flex;justify-content:space-between;align-items:center;height:48px}
+.sect h2{font-size:18px;line-height:25px;font-weight:600}
+.sect a{font-size:13px;font-weight:600;color:var(--brand);display:flex;align-items:center;gap:2px}
+.sect a svg{width:16px;height:16px}
+.day{font-size:12px;line-height:17px;font-weight:600;color:var(--tx3);padding:8px 0 4px;display:flex;align-items:center;gap:12px}
+.day:after{content:"";flex:1;height:1px;background:var(--bds)}
+.row{display:flex;align-items:center;gap:12px;height:64px}
+.row .t{flex:1;min-width:0}
+.row .t b{display:block;font-weight:600;font-size:15px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t span{display:block;font-size:13px;line-height:18px;color:var(--tx2)}
+.row .e{text-align:right}
+.row .e .amt{font-size:16px;line-height:22px;letter-spacing:0}
+.row .e span:not(.amt){display:block;font-size:12px;line-height:17px;color:var(--tx3);font-weight:500}
+.chips{display:flex;gap:8px}
+.chip{height:36px;padding:0 16px;border-radius:999px;background:var(--alt);font-size:13px;font-weight:600;color:var(--tx2);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.chip.on{background:var(--ink);color:var(--onink)}
+.chip svg{width:16px;height:16px}
+.nav{position:absolute;left:0;right:0;bottom:0;height:84px;background:var(--surf);border-top:1px solid var(--bds);display:flex;padding:0 8px}
+.nav .tb{flex:1;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;line-height:16px;font-weight:600;color:var(--tx3)}
+.nav .tb .ind{width:56px;height:32px;border-radius:999px;display:flex;align-items:center;justify-content:center}
+.nav .tb.on{color:var(--tx)}.nav .tb.on .ind{background:var(--alt)}
+.nav .slot{flex:1;display:flex;justify-content:center}
+.fab{margin-top:-24px;width:64px;height:64px;border-radius:50%;background:var(--surf);display:flex;align-items:center;justify-content:center}
+.fab b{width:56px;height:56px;border-radius:50%;background:var(--acc);color:var(--onacc);display:flex;align-items:center;justify-content:center}
+.fab b svg{width:26px;height:26px}
+.hind{position:absolute;bottom:8px;left:50%;margin-left:-67px;width:134px;height:5px;border-radius:3px;background:var(--tx)}
+.btn{height:52px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:600}
+.btn.acc{background:var(--acc);color:var(--onacc)}
+.btn.alt{background:var(--alt);color:var(--tx)}
+.field{height:56px;border-radius:999px;background:var(--alt);display:flex;align-items:center;gap:12px;padding:0 20px;font-size:16px;color:var(--tx)}
+.field svg{color:var(--tx3);width:20px;height:20px}
+.field .ph{color:var(--tx3)}
+.stack{display:flex;height:8px;border-radius:999px;overflow:hidden;gap:2px}
+.stack i{display:block;height:100%}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
+</style></head><body class=""><div class="phone"><div class="sb"><span>9:41</span><div class="r"><div class="sig"><b style="height:4px"></b><b style="height:6px"></b><b style="height:9px"></b><b style="height:12px"></b></div><div class="bat"></div></div></div>
+<div class="hdr"><div class="ib"><svg class="i " viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div><h1 style="font-size:18px;line-height:25px;font-weight:600;letter-spacing:0">Add expense</h1><div class="ib plain" style="color:var(--tx2)"><svg class="i " viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></svg></div></div>
+<div class="scroll" style="top:100px;bottom:0;padding-bottom:0">
+<div class="card center" style="padding:32px 16px 24px">
+ <div class="amt" style="font-size:54px;line-height:60px;letter-spacing:-1px"><small style="font-size:26px">Rs</small>1,250<span style="display:inline-block;width:3px;height:44px;background:var(--acc);border:1px solid var(--bd);vertical-align:-6px;margin-left:3px;border-radius:2px"></span></div>
+ <div class="cap" style="margin-top:4px">Enter amount</div>
+ <div class="chips" style="justify-content:center;margin-top:16px"><div class="chip" style="height:36px">Rs 100</div><div class="chip" style="height:36px">250</div><div class="chip" style="height:36px">500</div><div class="chip" style="height:36px">1,000</div><div class="chip" style="height:36px">2,000</div></div>
+</div>
+<div style="margin:20px -16px 0;padding:0 16px;display:flex;gap:8px;overflow:hidden"><div class="chip on"><svg class="i " viewBox="0 0 24 24"><path d="M7 3v8a2 2 0 0 0 2 2v8M5 3v6M9 3v6M16 21V3c-2.500 1.500-3 4.500-3 8h3"/></svg>Food</div><div class="chip"><svg class="i " viewBox="0 0 24 24"><path d="M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M3 20h13"/><path d="M14 9h2.500a1.500 1.500 0 0 1 1.500 1.500V16a1.500 1.500 0 0 0 3 0V9l-3-3"/><path d="M7.500 8h4"/></svg>Fuel</div><div class="chip"><svg class="i " viewBox="0 0 24 24"><path d="M13 3L5 13.500h6L10 21l8-10.500h-6z"/></svg>Bills</div><div class="chip"><svg class="i " viewBox="0 0 24 24"><path d="M3 4h2.500l2 11h10l2-8H7"/><circle cx="9" cy="19" r="1.200"/><circle cx="17" cy="19" r="1.200"/></svg>Groceries</div><div class="chip"><svg class="i " viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="13" rx="3"/><path d="M4 11h16M7 20v-3M17 20v-3"/></svg>Travel</div></div>
+<div style="display:flex;gap:8px;margin-top:12px">
+ <div class="field" style="flex:1;height:48px;padding:0 16px;font-size:15px"><span class="ph">Add a note (optional)</span></div>
+ <div class="chip" style="height:48px"><svg class="i " viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16"/></svg>Today</div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:20px"><div style="height:56px;border-radius:999px;background:var(--key);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;font-variant-numeric:tabular-nums">1</div><div style="height:56px;border-radius:999px;background:var(--key);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;font-variant-numeric:tabular-nums">2</div><div style="height:56px;border-radius:999px;background:var(--key);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;font-variant-numeric:tabular-nums">3</div><div style="height:56px;border-radius:999px;background:var(--key);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;font-variant-numeric:tabular-nums">4</div><div style="height:56px;border-radius:999px;background:var(--key);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;font-variant-numeric:tabular-nums">5</div><div style="height:56px;border-radius:999px;background:var(--key);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;font-variant-numeric:tabular-nums">6</div><div style="height:56px;border-radius:999px;background:var(--key);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;font-variant-numeric:tabular-nums">7</div><div style="height:56px;border-radius:999px;background:var(--key);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;font-variant-numeric:tabular-nums">8</div><div style="height:56px;border-radius:999px;background:var(--key);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;font-variant-numeric:tabular-nums">9</div><div style="height:56px;border-radius:999px;background:var(--key);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;font-variant-numeric:tabular-nums">.</div><div style="height:56px;border-radius:999px;background:var(--key);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;font-variant-numeric:tabular-nums">0</div><div style="height:56px;border-radius:999px;background:var(--key);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;font-variant-numeric:tabular-nums"><svg class="i " viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M21 5H9l-6 7 6 7h12z"/><path d="M12 9.500l5 5M17 9.500l-5 5"/></svg></div></div>
+<div class="btn acc" style="margin-top:20px">Save</div>
+</div>
+<div class="hind"></div></div></body></html>

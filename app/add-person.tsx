@@ -1,162 +1,163 @@
 import { Contact, ContactField } from 'expo-contacts';
-import { router } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon } from '../src/components/icons';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FadeInUpView } from '../src/components/motion/FadeInUpView';
+import { FormField, GUTTER, PillButton, SurfaceCard } from '../src/components/people/kit';
+import { ActionButton, ScreenHeader } from '../src/components/ui';
+import { useT } from '../src/i18n';
 import { haptics } from '../src/lib/haptics';
+import { safeBack } from '../src/lib/navGuard';
+import { showSaveError } from '../src/lib/saveError';
+import { useDialogStore } from '../src/store/useDialogStore';
 import { usePeopleStore } from '../src/store/usePeopleStore';
-import { radius, spacing, ThemeColors, useTheme } from '../src/theme';
+import { spacing, useTheme } from '../src/theme';
+
+const PERSON_NAME_MAX = 60;
 
 export default function AddPerson() {
   const insets = useSafeAreaInsets();
+  const t = useT();
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const params = useLocalSearchParams<{ personId?: string }>();
+  const personId =
+    typeof params.personId === 'string' && params.personId ? params.personId : undefined;
+  const isEdit = !!personId;
   const addPerson = usePeopleStore((s) => s.addPerson);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const updatePerson = usePeopleStore((s) => s.updatePerson);
+  const existing = usePeopleStore((s) =>
+    personId ? s.people.find((p) => p.id === personId) : undefined,
+  );
+  const missing = isEdit && (!existing || existing.deletedAt !== undefined);
+  const [name, setName] = useState(existing?.name ?? '');
+  const [phone, setPhone] = useState(existing?.phone ?? '');
+  const [saving, setSaving] = useState(false);
   const submittingRef = useRef(false);
+  const phoneRef = useRef<TextInput>(null);
+  const canSave = !!name.trim();
+
+  useEffect(() => {
+    if (!missing) return;
+    useDialogStore.getState().show({
+      title: t('people.edit.title'),
+      message: t('people.edit.notFound'),
+      confirmText: t('common.ok'),
+      onConfirm: () => safeBack(),
+      onCancel: () => safeBack(),
+    });
+  }, [missing, t]);
 
   async function handleImportFromContacts() {
-    const picked = await Contact.presentPicker();
-    if (!picked) return;
-    const details = await picked.getDetails([ContactField.FULL_NAME, ContactField.PHONES]);
-    if (details.fullName) setName(details.fullName);
-    if (details.phones && details.phones.length > 0) {
-      setPhone(details.phones[0].number ?? '');
+    try {
+      const picked = await Contact.presentPicker();
+      if (!picked) return;
+      const details = await picked.getDetails([ContactField.FULL_NAME, ContactField.PHONES]);
+      if (details.fullName) setName(details.fullName.slice(0, PERSON_NAME_MAX));
+      if (details.phones && details.phones.length > 0) {
+        setPhone(details.phones[0].number ?? '');
+      }
+    } catch (error) {
+      console.error('[contacts] import failed', error);
     }
   }
 
   async function handleSave() {
     if (!name.trim() || submittingRef.current) return;
     submittingRef.current = true;
-    haptics.success();
-    const id = await addPerson(name.trim(), phone.trim() || undefined);
-    router.replace(`/person/${id}`);
+    setSaving(true);
+    try {
+      if (isEdit && personId) {
+        await updatePerson(personId, { name: name.trim(), phone: phone.trim() || undefined });
+        haptics.success();
+        safeBack();
+        return;
+      }
+      const id = await addPerson(name.trim(), phone.trim() || undefined);
+      haptics.success();
+      router.replace(`/person/${id}`);
+    } catch (error) {
+      submittingRef.current = false;
+      setSaving(false);
+      showSaveError('person', error);
+    }
   }
 
+  const saveLabel = isEdit ? t('people.edit.save') : t('people.add.save');
+
   return (
-    <KeyboardAvoidingView
-      style={styles.overlay}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <Pressable style={styles.overlayBackdrop} onPress={() => router.back()} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <View style={[styles.content, { paddingBottom: spacing.lg + insets.bottom }]}>
-          <Text style={styles.title}>Add person</Text>
-
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="Name"
-            placeholderTextColor={colors.textSecondary}
-            style={styles.input}
-          />
-          <TextInput
-            value={phone}
-            onChangeText={setPhone}
-            placeholder="Phone (optional)"
-            placeholderTextColor={colors.textSecondary}
-            keyboardType="phone-pad"
-            style={styles.input}
-          />
-
-          <Pressable style={styles.importButton} onPress={handleImportFromContacts}>
-            <Icon name="users" size={16} color={colors.textPrimary} />
-            <Text style={styles.importButtonText}>Import from contacts</Text>
-          </Pressable>
-
-          <Pressable
-            style={[styles.saveButton, !name.trim() && styles.saveButtonDisabled]}
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.bgPrimary }]} edges={['top']}>
+      <ScreenHeader
+        backIcon="x"
+        backLabel={t('people.sheet.close')}
+        onBack={() => safeBack()}
+        title={isEdit ? t('people.edit.title') : t('people.add.title')}
+        titleRole="title"
+      />
+      <KeyboardAvoidingView style={styles.screen} behavior="padding">
+        <ScrollView
+          style={styles.screen}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <FadeInUpView index={0}>
+            <SurfaceCard style={styles.form}>
+              <FormField
+                kind="name"
+                label={t('people.add.name')}
+                value={name}
+                onChangeText={setName}
+                maxLength={PERSON_NAME_MAX}
+                placeholder={t('people.add.namePlaceholder')}
+                autoFocus={!isEdit}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => phoneRef.current?.focus()}
+              />
+              <FormField
+                ref={phoneRef}
+                kind="phone"
+                label={t('people.add.phone')}
+                value={phone}
+                onChangeText={setPhone}
+                placeholder={t('people.add.phonePlaceholder')}
+                returnKeyType="done"
+                onSubmitEditing={handleSave}
+              />
+            </SurfaceCard>
+          </FadeInUpView>
+          <FadeInUpView index={1} style={styles.import}>
+            <PillButton
+              size="sm"
+              icon="contacts"
+              label={t('people.add.import')}
+              onPress={handleImportFromContacts}
+            />
+          </FadeInUpView>
+        </ScrollView>
+        <View style={[styles.footer, { paddingBottom: spacing.md + insets.bottom }]}>
+          <ActionButton
+            label={saveLabel}
             onPress={handleSave}
-            disabled={!name.trim()}
-          >
-            <Text style={styles.saveButtonText}>Save</Text>
-          </Pressable>
+            disabled={!canSave}
+            loading={saving}
+          />
         </View>
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    overlay: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    overlayBackdrop: {
-      ...StyleSheet.absoluteFill,
-    },
-    sheet: {
-      backgroundColor: colors.bgSurface,
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
-    },
-    handle: {
-      width: 36,
-      height: 4,
-      borderRadius: radius.full,
-      backgroundColor: colors.border,
-      alignSelf: 'center',
-      marginTop: 10,
-      marginBottom: 6,
-    },
-    content: {
-      padding: spacing.md,
-      paddingTop: spacing.sm,
-      gap: spacing.sm + 2,
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: 17,
-      fontFamily: 'Inter_600SemiBold',
-      marginBottom: spacing.xs,
-    },
-    input: {
-      backgroundColor: colors.bgElevated,
-      borderRadius: radius.button,
-      padding: spacing.sm + 3,
-      color: colors.textPrimary,
-      fontSize: 14,
-    },
-    importButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 3,
-    },
-    importButtonText: {
-      color: colors.textPrimary,
-      fontSize: 14,
-      fontFamily: 'Inter_500Medium',
-    },
-    saveButton: {
-      backgroundColor: colors.accent,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 7,
-      alignItems: 'center',
-      marginTop: spacing.xs,
-    },
-    saveButtonDisabled: {
-      opacity: 0.5,
-    },
-    saveButtonText: {
-      color: colors.bgPrimary,
-      fontSize: 15,
-      fontFamily: 'Inter_600SemiBold',
-    },
-  });
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: {
+    paddingHorizontal: GUTTER,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xl,
+    gap: spacing.md,
+  },
+  form: { padding: spacing.md, gap: spacing.md },
+  import: { alignSelf: 'flex-start' },
+  footer: { paddingHorizontal: GUTTER, paddingTop: spacing.sm },
+});

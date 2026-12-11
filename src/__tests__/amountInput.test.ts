@@ -1,4 +1,4 @@
-import { applyKey, rawToPaisas } from '../lib/amountInput';
+import { applyKey, paisasToRaw, rawToPaisas } from '../lib/amountInput';
 
 describe('applyKey', () => {
   it('appends digits', () => {
@@ -41,5 +41,13 @@ describe('rawToPaisas', () => {
 
   it('treats a lone decimal point as zero', () => {
     expect(rawToPaisas('.')).toBe(0);
+  });
+});
+
+describe('paisasToRaw', () => {
+  it('round-trips through rawToPaisas', () => {
+    for (const raw of ['0', '5', '850', '12.5', '12.05', '0.99']) {
+      expect(paisasToRaw(-rawToPaisas(raw))).toBe(raw);
+    }
   });
 });

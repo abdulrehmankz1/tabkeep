@@ -1,0 +1,18 @@
+export default {
+  'backup.errorTitle': 'Backup failed',
+  'backup.exportFailed': 'The backup file could not be created. Try again.',
+  'backup.restoreTitle': 'Restore from backup?',
+  'backup.restoreMsg': 'This replaces everything on this phone with the backup file: expenses, udhaar entries, settings, and log sheets if the file has them.',
+  'backup.chooseFile': 'Choose file',
+  'backup.restoredTitle': 'Backup restored',
+  'backup.restoredMsg': 'This phone now has the data from the backup file.',
+  'backup.importFailed': 'TabKeep could not read that file as a backup.',
+  'backup.note': 'TabKeep keeps your data on this phone. Save a backup file somewhere you control, like Drive, iCloud or email, and restore it when you need to.',
+  'backup.backupNow': 'Back up now',
+  'backup.creating': 'Creating backup…',
+  'backup.last': 'Last backup {time}',
+  'backup.backupNowDesc': 'Save everything to a file',
+  'backup.restore': 'Restore from backup',
+  'backup.restoring': 'Restoring…',
+  'backup.restoreDesc': 'Replace this phone\'s data with a file',
+} as Record<string, string>;

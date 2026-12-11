@@ -1,292 +1,446 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../src/components/icons';
-import { avatarColorFromName, initialsFromName } from '../../src/lib/avatarColor';
-import { calculateBalance, isSettled } from '../../src/lib/balance';
+import { useTodayKey } from '../../src/components/home/useTodayKey';
+import { FadeInUpView } from '../../src/components/motion/FadeInUpView';
+import { useEntranceCountUp } from '../../src/components/motion/peopleMotion';
+import { GUTTER, PillButton, SectionHead } from '../../src/components/people/kit';
+import { LiveShareSheet } from '../../src/components/people/LiveShareSheet';
+import { PersonEmptyTimeline } from '../../src/components/people/PersonEmptyTimeline';
+import { PersonShareCard } from '../../src/components/people/PersonShareCard';
+import { PersonTimeline } from '../../src/components/people/PersonTimeline';
+import { computeStats, groupEntriesByMonth } from '../../src/components/people/personStats';
+import { ViewingBadge } from '../../src/components/people/ViewingBadge';
+import { Avatar } from '../../src/components/Avatar';
+import { PersonSkeleton } from '../../src/components/skeleton/ScreenSkeletons';
+import { ShareCaptureHost, useShareCapture } from '../../src/components/ShareCapture';
+import {
+  AppText,
+  IconButton,
+  OptionSheet,
+  ScreenHeader,
+  signFor,
+  splitAmount,
+  SummaryCard,
+  toneForBalance,
+} from '../../src/components/ui';
+import type { SheetOption, SummaryStat } from '../../src/components/ui';
+import { useLanguage, useT } from '../../src/i18n';
+import { isSettled } from '../../src/lib/balance';
+import { haptics } from '../../src/lib/haptics';
 import { formatAmount } from '../../src/lib/money';
-import { safePush } from '../../src/lib/navGuard';
+import { safeBack, safePush } from '../../src/lib/navGuard';
+import { usePersonBalance } from '../../src/lib/peopleBalances';
+import { sharePersonStatementPdf } from '../../src/lib/personStatementPdf';
+import { shareImageFile, showShareError } from '../../src/lib/shareFile';
+import { openWhatsApp } from '../../src/lib/whatsapp';
 import { confirmMoveToBinPerson, usePeopleStore } from '../../src/store/usePeopleStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
-import { radius, spacing, ThemeColors, useTheme } from '../../src/theme';
+import { useShareStore } from '../../src/store/useShareStore';
+import { maxFontScale, minTouchTarget, spacing, textStyles, useTheme } from '../../src/theme';
+
+const SHEET_HANDOFF_MS = 260;
 
 export default function PersonDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const t = useT();
+  const language = useLanguage();
   useSettingsStore((s) => s.currencyCode);
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const person = usePeopleStore((s) => s.people.find((p) => p.id === id));
-  const balance = useMemo(() => calculateBalance(person?.entries ?? []), [person]);
+  const insets = useSafeAreaInsets();
+  const todayKey = useTodayKey();
+  const hydrated = usePeopleStore((s) => s.hydrated);
+  const row = usePersonBalance(id);
+  const person = row?.person;
+  const entries = person?.entries;
+  const balance = row?.balance ?? 0;
+  const shownBalance = useEntranceCountUp(balance, !!person);
+  const stats = useMemo(
+    () => computeStats(entries ?? [], todayKey, language),
+    [entries, todayKey, language],
+  );
+  const groups = useMemo(() => groupEntriesByMonth(entries ?? [], language), [entries, language]);
+
+  const [sharing, setSharing] = useState(false);
+  const sharingRef = useRef(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [liveOpen, setLiveOpen] = useState(false);
+  const liveShare = useShareStore((s) => (id ? s.shares[id] : undefined));
+  const { cardRef, mounted, onLayout, capture } = useShareCapture();
+
+  useEffect(() => {
+    useShareStore.getState().startPolling();
+    return () => useShareStore.getState().stopPolling();
+  }, []);
 
   if (!person) {
     return (
-      <SafeAreaView style={styles.screen} edges={['top']}>
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()}>
-            <Icon name="chevronleft" size={22} color={colors.textPrimary} />
-          </Pressable>
-          <Text style={styles.title}>Person</Text>
-          <View style={{ width: 22 }} />
-        </View>
-        <Text style={styles.empty}>This person no longer exists.</Text>
+      <SafeAreaView style={[styles.screen, { backgroundColor: colors.bgPrimary }]} edges={['top']}>
+        <ScreenHeader backLabel={t('people.detail.back')} />
+        {hydrated ? (
+          <AppText variant="caption" tone="secondary" align="center" style={styles.missing}>
+            {t('people.detail.missing')}
+          </AppText>
+        ) : (
+          <PersonSkeleton />
+        )}
       </SafeAreaView>
     );
   }
 
   const settled = isSettled(balance);
-  const statement = settled
-    ? 'All settled'
-    : balance > 0
-      ? `${person.name} owes you`
-      : `You owe ${person.name}`;
+  const tone = toneForBalance(balance);
+  const heroSentence = settled
+    ? t('people.hero.allSettled')
+    : t(balance > 0 ? 'people.hero.owesYou' : 'people.hero.youOwe', { name: person.name });
+  const identityMeta = [person.phone?.trim(), t('people.detail.entryCount', { count: stats.count })]
+    .filter(Boolean)
+    .join(' · ');
+
+  const addEntry = (direction: 'gave' | 'received') =>
+    safePush(`/add-transaction?personId=${person.id}&direction=${direction}`);
+
+  function sendReminder() {
+    if (!person) return;
+    haptics.tap();
+    openWhatsApp(
+      person.phone,
+      t('people.detail.reminderMessage', { name: person.name, amount: formatAmount(balance) }),
+    ).catch(() => undefined);
+  }
+
+  function settleUp() {
+    if (!person) return;
+    safePush(
+      `/add-transaction?personId=${person.id}&direction=${balance > 0 ? 'received' : 'gave'}&amount=${Math.abs(balance)}`,
+    );
+  }
+
+  async function runShare(task: () => Promise<void>) {
+    if (!person || sharingRef.current) return;
+    haptics.tap();
+    sharingRef.current = true;
+    setSharing(true);
+    try {
+      await task();
+    } catch (error) {
+      showShareError(error);
+    } finally {
+      sharingRef.current = false;
+      setSharing(false);
+    }
+  }
+
+  function sharePdf() {
+    setShareOpen(false);
+    if (!person) return;
+    runShare(() => sharePersonStatementPdf(person));
+  }
+
+  function shareImage() {
+    setShareOpen(false);
+    if (!person) return;
+    runShare(async () => {
+      const uri = await capture();
+      await shareImageFile(uri, person.name, t('people.detail.shareStatement'));
+    });
+  }
+
+  function openLive() {
+    setShareOpen(false);
+    setTimeout(() => setLiveOpen(true), SHEET_HANDOFF_MS);
+  }
+
+  function editPerson() {
+    setMoreOpen(false);
+    if (person) safePush(`/add-person?personId=${person.id}`);
+  }
+
+  function moveToBin() {
+    setMoreOpen(false);
+    if (!person) return;
+    const { id: personId, name } = person;
+    setTimeout(() => confirmMoveToBinPerson(personId, name, () => safeBack()), SHEET_HANDOFF_MS);
+  }
+
+  const moreOptions: SheetOption[] = [
+    { key: 'edit', icon: 'edit', title: t('people.edit.title'), onPress: editPerson },
+    {
+      key: 'bin',
+      icon: 'trash',
+      title: t('people.detail.moveToBin'),
+      danger: true,
+      onPress: moveToBin,
+    },
+  ];
+
+  const toneColor =
+    tone === 'in' ? colors.moneyIn : tone === 'out' ? colors.moneyOut : colors.textSecondary;
+
+  const balanceParts = splitAmount(settled ? 0 : Math.abs(shownBalance));
+  const totalsText = t('people.detail.totals', {
+    given: formatAmount(stats.totalGave),
+    received: formatAmount(stats.totalReceived),
+  });
+  const heroA11y = settled
+    ? t('people.hero.a11ySettled', { name: person.name })
+    : `${heroSentence} ${formatAmount(Math.abs(balance))}`;
+  const heroStats: SummaryStat[] =
+    stats.count > 0
+      ? [
+          { key: 'given', label: t('people.hero.given'), value: formatAmount(stats.totalGave) },
+          {
+            key: 'received',
+            label: t('people.hero.received'),
+            value: formatAmount(stats.totalReceived),
+          },
+        ]
+      : [];
+
+  function openShare() {
+    if (sharingRef.current) return;
+    haptics.tap();
+    setShareOpen(true);
+  }
+
+  function openLiveDirect() {
+    haptics.tap();
+    setLiveOpen(true);
+  }
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()}>
-          <Icon name="chevronleft" size={22} color={colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.title}>{person.name}</Text>
-        <View style={{ width: 22 }} />
-      </View>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.bgPrimary }]} edges={['top']}>
+      <ScreenHeader
+        backLabel={t('people.detail.back')}
+        right={
+          <>
+            <IconButton
+              icon="share"
+              disabled={sharing}
+              accessibilityLabel={t('people.detail.shareStatement')}
+              onPress={openShare}
+            />
+            <IconButton
+              icon="edit"
+              accessibilityLabel={t('people.detail.editA11y', { name: person.name })}
+              onPress={() => {
+                haptics.tap();
+                safePush(`/add-person?personId=${person.id}`);
+              }}
+            />
+            <IconButton
+              icon="more"
+              accessibilityLabel={t('people.detail.more')}
+              onPress={() => {
+                haptics.tap();
+                setMoreOpen(true);
+              }}
+            />
+          </>
+        }
+      />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.balanceCard}>
-          <View style={[styles.avatar, { backgroundColor: avatarColorFromName(person.name) }]}>
-            <Text style={styles.avatarText}>{initialsFromName(person.name)}</Text>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.pad, { paddingBottom: insets.bottom + spacing.xxl }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <FadeInUpView index={0} style={styles.identity}>
+          <Avatar name={person.name} photo={null} size={56} />
+          <View style={styles.identityText}>
+            <AppText variant="screenTitle" accessibilityRole="header">
+              {person.name}
+            </AppText>
+            <AppText variant="caption" tone="secondary">
+              {identityMeta}
+            </AppText>
           </View>
-          <Text style={styles.statement}>{statement}</Text>
-          {!settled && (
-            <Text
-              style={[
-                styles.balanceAmount,
-                { color: balance > 0 ? colors.moneyIn : colors.moneyOut },
-              ]}
-            >
-              {formatAmount(Math.abs(balance))}
-            </Text>
-          )}
-        </View>
+        </FadeInUpView>
+        {liveShare && (
+          <View style={styles.badge}>
+            <ViewingBadge share={liveShare} name={person.name} />
+          </View>
+        )}
 
-        <View style={styles.actionRow}>
-          <Pressable
-            style={styles.actionButton}
-            onPress={() => safePush(`/add-transaction?personId=${person.id}&direction=gave`)}
-          >
-            <Icon name="arrowout" size={16} color={colors.moneyOut} />
-            <Text style={[styles.actionText, { color: colors.moneyOut }]}>You gave</Text>
-          </Pressable>
-          <Pressable
-            style={styles.actionButton}
-            onPress={() => safePush(`/add-transaction?personId=${person.id}&direction=received`)}
-          >
-            <Icon name="arrowin" size={16} color={colors.moneyIn} />
-            <Text style={[styles.actionText, { color: colors.moneyIn }]}>You got</Text>
-          </Pressable>
-        </View>
-
-        {!settled && (
-          <Pressable
-            style={styles.settleButton}
-            onPress={() =>
-              safePush(
-                `/add-transaction?personId=${person.id}&direction=${balance > 0 ? 'received' : 'gave'}&amount=${Math.abs(balance)}`,
+        <FadeInUpView index={1}>
+          <SummaryCard
+            testID="person-summary"
+            style={styles.hero}
+            layout="compact"
+            tone={tone}
+            accessibilityLabel={stats.count > 0 ? `${heroA11y}. ${totalsText}` : heroA11y}
+            leading={
+              settled ? (
+                <Icon name="check" size={20} color={toneColor} />
+              ) : (
+                <Icon name={tone === 'in' ? 'arrowdown' : 'arrowup'} size={20} color={toneColor} />
               )
             }
-          >
-            <Text style={styles.settleButtonText}>Settle up</Text>
-          </Pressable>
-        )}
+            eyebrow={heroSentence}
+            eyebrowLines={2}
+            trailing={
+              stats.lastActivity
+                ? `${t('people.hero.last')} · ${stats.lastActivity}`
+                : undefined
+            }
+            valuePrefix={[signFor(tone), balanceParts.symbol].filter(Boolean).join(' ')}
+            value={balanceParts.number}
+            stats={heroStats}
+          />
+        </FadeInUpView>
 
-        <Text style={styles.timelineTitle}>Timeline</Text>
-        {person.entries.length === 0 ? (
-          <Text style={styles.empty}>No transactions yet.</Text>
-        ) : (
-          person.entries.map((entry, index) => (
-            <View key={entry.id} style={[styles.timelineRow, index === 0 && styles.timelineRowFirst]}>
-              <View style={styles.timelineIconWrap}>
-                <Icon
-                  name={entry.direction === 'gave' ? 'arrowout' : 'arrowin'}
-                  size={15}
-                  color={entry.direction === 'gave' ? colors.moneyOut : colors.moneyIn}
-                />
-              </View>
-              <View style={styles.timelineText}>
-                <Text style={styles.timelineLabel}>
-                  {entry.direction === 'gave' ? 'You gave' : 'You got'}
-                </Text>
-                <Text style={styles.timelineDate}>
-                  {entry.date}, {entry.time}
-                </Text>
-              </View>
-              <Text
-                style={[
-                  styles.timelineAmount,
-                  { color: entry.direction === 'gave' ? colors.moneyOut : colors.moneyIn },
-                ]}
+        <FadeInUpView index={2} style={styles.actions}>
+          {balance > 0 && (
+            <PillButton
+              variant="lime"
+              icon="whatsapp"
+              label={t('people.detail.remindWhatsApp')}
+              accessibilityLabel={t('people.remindA11y', { name: person.name })}
+              onPress={sendReminder}
+            />
+          )}
+          <View style={styles.pair}>
+            <PillButton
+              variant="ink"
+              flex
+              icon="arrowup"
+              label={t('people.detail.iGave')}
+              accessibilityLabel={t('people.detail.iGaveA11y', { name: person.name })}
+              onPress={() => addEntry('gave')}
+            />
+            <PillButton
+              flex
+              icon="arrowdown"
+              iconColor={colors.moneyIn}
+              label={t('people.detail.iGot')}
+              accessibilityLabel={t('people.detail.iGotA11y', { name: person.name })}
+              onPress={() => addEntry('received')}
+            />
+          </View>
+        </FadeInUpView>
+
+        <SectionHead
+          title={t('people.detail.entries')}
+          right={
+            !settled ? (
+              <Pressable
+                onPress={() => {
+                  haptics.tap();
+                  settleUp();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={t('people.detail.settleUpA11y', {
+                  amount: formatAmount(Math.abs(balance)),
+                })}
+                style={({ pressed }) => [styles.settle, pressed && styles.pressed]}
               >
-                {formatAmount(entry.amount)}
-              </Text>
-            </View>
-          ))
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}
+                  style={[textStyles.label, styles.settleText, { color: colors.textSecondary }]}
+                  maxFontSizeMultiplier={maxFontScale.label}
+                >
+                  {t('people.detail.settleUp')}
+                </Text>
+              </Pressable>
+            ) : undefined
+          }
+        />
+        {groups.length === 0 ? (
+          <PersonEmptyTimeline />
+        ) : (
+          <PersonTimeline groups={groups} personId={person.id} todayKey={todayKey} />
         )}
 
-        <Pressable
-          style={styles.deleteButton}
-          onPress={() => confirmMoveToBinPerson(person.id, person.name, () => router.back())}
-        >
-          <Icon name="trash" size={16} color={colors.moneyOut} />
-          <Text style={styles.deleteButtonText}>Move to bin</Text>
-        </Pressable>
+        <View style={[styles.pair, styles.shareRow]}>
+          <PillButton
+            size="sm"
+            flex
+            icon="share"
+            label={t('people.detail.shareStatement')}
+            disabled={sharing}
+            onPress={openShare}
+            style={styles.shareBtn}
+          />
+          <PillButton
+            size="sm"
+            flex
+            icon="eye"
+            label={t('people.detail.liveLink')}
+            onPress={openLiveDirect}
+            style={styles.shareBtn}
+          />
+        </View>
       </ScrollView>
+
+      <ShareCaptureHost mounted={mounted} onLayout={onLayout}>
+        <PersonShareCard ref={cardRef} person={person} todayKey={todayKey} />
+      </ShareCaptureHost>
+
+      <OptionSheet
+        visible={shareOpen}
+        title={t('people.detail.share')}
+        onClose={() => setShareOpen(false)}
+        options={[
+          ...(stats.count > 0
+            ? ([
+                {
+                  key: 'pdf',
+                  icon: 'share',
+                  title: t('people.detail.shareAsPdf'),
+                  body: t('people.detail.shareAsPdfBody'),
+                  onPress: sharePdf,
+                },
+                {
+                  key: 'image',
+                  icon: 'image',
+                  title: t('people.detail.shareAsImage'),
+                  body: t('people.detail.shareAsImageBody'),
+                  onPress: shareImage,
+                },
+              ] satisfies SheetOption[])
+            : []),
+          {
+            key: 'live',
+            icon: 'link',
+            title: t('people.detail.liveLink'),
+            body: t('people.detail.liveLinkBody'),
+            onPress: openLive,
+          },
+        ]}
+      />
+      <OptionSheet
+        visible={moreOpen}
+        title={person.name}
+        onClose={() => setMoreOpen(false)}
+        options={moreOptions}
+      />
+
+      <LiveShareSheet
+        visible={liveOpen}
+        personId={person.id}
+        personName={person.name}
+        phone={person.phone}
+        onClose={() => setLiveOpen(false)}
+      />
     </SafeAreaView>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.bgPrimary,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: 'Inter_600SemiBold',
-    },
-    content: {
-      padding: spacing.md,
-    },
-    balanceCard: {
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.card,
-      padding: spacing.lg,
-      alignItems: 'center',
-      marginBottom: spacing.md,
-    },
-    avatar: {
-      width: 52,
-      height: 52,
-      borderRadius: radius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: spacing.sm,
-    },
-    avatarText: {
-      color: '#FFFFFF',
-      fontSize: 17,
-      fontFamily: 'Inter_600SemiBold',
-    },
-    statement: {
-      color: colors.textPrimary,
-      fontSize: 15,
-      marginBottom: spacing.xs,
-    },
-    balanceAmount: {
-      fontSize: 28,
-      fontFamily: 'Inter_700Bold',
-      fontVariant: ['tabular-nums'],
-    },
-    actionRow: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-      marginBottom: spacing.sm,
-    },
-    actionButton: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs,
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 3,
-    },
-    actionText: {
-      fontSize: 14.5,
-      fontFamily: 'Inter_600SemiBold',
-    },
-    settleButton: {
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 3,
-      alignItems: 'center',
-      marginBottom: spacing.lg,
-    },
-    settleButtonText: {
-      color: colors.textPrimary,
-      fontSize: 14.5,
-      fontFamily: 'Inter_600SemiBold',
-    },
-    timelineTitle: {
-      color: colors.textSecondary,
-      fontSize: 13,
-      marginBottom: spacing.sm,
-    },
-    timelineRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      paddingVertical: spacing.sm,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-    },
-    timelineRowFirst: {
-      borderTopWidth: 0,
-    },
-    timelineIconWrap: {
-      width: 32,
-      height: 32,
-      borderRadius: radius.full,
-      backgroundColor: colors.bgSurface,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    timelineText: {
-      flex: 1,
-    },
-    timelineLabel: {
-      color: colors.textPrimary,
-      fontSize: 14.5,
-    },
-    timelineDate: {
-      color: colors.textSecondary,
-      fontSize: 12,
-    },
-    timelineAmount: {
-      fontSize: 15,
-      fontFamily: 'Inter_600SemiBold',
-      fontVariant: ['tabular-nums'],
-    },
-    empty: {
-      color: colors.textSecondary,
-      fontSize: 13,
-      textAlign: 'center',
-      marginTop: spacing.xl,
-    },
-    deleteButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs,
-      marginTop: spacing.lg,
-      paddingVertical: spacing.sm + 3,
-      borderRadius: radius.button,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    deleteButtonText: {
-      color: colors.moneyOut,
-      fontSize: 14,
-      fontFamily: 'Inter_500Medium',
-    },
-  });
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  pad: { paddingHorizontal: GUTTER },
+  missing: { marginTop: spacing.xl, paddingHorizontal: GUTTER },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md - 2 },
+  identityText: { flex: 1, minWidth: 0 },
+  badge: { marginTop: spacing.stackGap },
+  hero: { marginTop: spacing.md },
+  actions: { marginTop: spacing.stackGap, gap: spacing.sm + 2 },
+  pair: { flexDirection: 'row', gap: spacing.sm + 2 },
+  settle: { minHeight: minTouchTarget, justifyContent: 'center' },
+  settleText: { textDecorationLine: 'underline' },
+  pressed: { opacity: 0.6 },
+  shareRow: { marginTop: spacing.md },
+  shareBtn: { minHeight: 52 },
+});

@@ -2,11 +2,12 @@
   "expo": {
     "name": "TabKeep",
     "slug": "TabKeep",
-    "version": "1.0.0",
+    "version": "1.2.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "tabkeep",
     "userInterfaceStyle": "automatic",
+    "backgroundColor": "#F4F5F1",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.abdulrehman.tabkeep"
@@ -14,12 +15,20 @@
     "android": {
       "package": "com.abdulrehman.tabkeep",
       "adaptiveIcon": {
-        "backgroundColor": "#0A0A0A",
+        "backgroundColor": "#F4F5F1",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 8,
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.ACTIVITY_RECOGNITION"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -32,7 +41,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow TabKeep to access your camera to scan receipts."
+          "cameraPermission": "Allow TabKeep to access your camera to scan receipts.",
+          "recordAudioAndroid": false
         }
       ],
       [
@@ -44,13 +54,13 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon-light.png",
+          "image": "./assets/splash-icon.png",
           "imageWidth": 160,
           "resizeMode": "contain",
-          "backgroundColor": "#FFFFFF",
+          "backgroundColor": "#F4F5F1",
           "dark": {
-            "image": "./assets/splash-icon.png",
-            "backgroundColor": "#0A0A0A"
+            "image": "./assets/splash-icon-light.png",
+            "backgroundColor": "#0C0F0D"
           }
         }
       ]

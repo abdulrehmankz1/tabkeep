@@ -1,64 +1,103 @@
 import { create } from 'zustand';
-import { MockPerson } from '../data/mockPeople';
+import { MockPerson, PersonEntry } from '../data/mockPeople';
 import {
   createEntry,
   createPerson,
+  deleteEntryRecord,
+  EntryPatch,
   fetchAllPeople,
   movePersonToBin,
   NewEntryInput,
   permanentlyDeletePerson,
   purgeExpiredPeople,
+  restoreEntryRecord,
   restorePerson as restorePersonInDb,
+  updateEntryRecord,
+  updatePersonRecord,
 } from '../db/repositories/people';
+import { t } from '../i18n';
 import { BIN_RETENTION_DAYS } from '../lib/bin';
+import { showActionError } from '../lib/saveError';
 import { useDialogStore } from './useDialogStore';
+import { showUndo } from './useSnackbarStore';
 
 interface PeopleState {
   people: MockPerson[];
   hydrated: boolean;
   hydrate: () => Promise<void>;
   addPerson: (name: string, phone?: string) => Promise<string>;
+  updatePerson: (personId: string, patch: { name: string; phone?: string }) => Promise<void>;
   addEntry: (personId: string, entry: NewEntryInput) => Promise<void>;
+  updateEntry: (personId: string, entryId: string, patch: EntryPatch) => Promise<void>;
+  deleteEntry: (personId: string, entryId: string) => Promise<void>;
+  restoreEntry: (personId: string, entry: PersonEntry) => Promise<void>;
   moveToBin: (id: string) => Promise<void>;
   restorePerson: (id: string) => Promise<void>;
   permanentlyDelete: (id: string) => Promise<void>;
   purgeExpiredBinItems: () => Promise<void>;
 }
 
-export const usePeopleStore = create<PeopleState>((set) => ({
+export const usePeopleStore = create<PeopleState>((set, get) => ({
   people: [],
   hydrated: false,
   hydrate: async () => {
-    await purgeExpiredPeople();
-    const people = await fetchAllPeople();
-    set({ people, hydrated: true });
+    try {
+      try {
+        await purgeExpiredPeople();
+      } catch (error) {
+        console.warn('[people] purge expired failed', error);
+      }
+      const people = await fetchAllPeople();
+      set({ people });
+    } catch (error) {
+      console.warn('[people] hydrate failed', error);
+    } finally {
+      set({ hydrated: true });
+    }
   },
   addPerson: async (name, phone) => {
     const person = await createPerson(name, phone);
-    set((state) => ({ people: [...state.people, person] }));
+    set((state) => ({ people: [person, ...state.people.filter((p) => p.id !== person.id)] }));
     return person.id;
   },
+  updatePerson: async (personId, patch) => {
+    await updatePersonRecord(personId, patch);
+    set({ people: await fetchAllPeople() });
+  },
   addEntry: async (personId, entry) => {
-    const created = await createEntry(personId, entry);
-    set((state) => ({
-      people: state.people.map((p) =>
-        p.id === personId ? { ...p, entries: [created, ...p.entries] } : p,
-      ),
-    }));
+    await createEntry(personId, entry);
+    set({ people: await fetchAllPeople() });
+  },
+  updateEntry: async (personId, entryId, patch) => {
+    await updateEntryRecord(personId, entryId, patch);
+    set({ people: await fetchAllPeople() });
+  },
+  deleteEntry: async (personId, entryId) => {
+    await deleteEntryRecord(personId, entryId);
+    set({ people: await fetchAllPeople() });
+  },
+  restoreEntry: async (personId, entry) => {
+    if (!(await restoreEntryRecord(personId, entry))) return;
+    set({ people: await fetchAllPeople() });
   },
   moveToBin: async (id) => {
+    const target = get().people.find((e) => e.id === id);
+    if (target?.deletedAt) return;
     await movePersonToBin(id);
     set((state) => ({
       people: state.people.map((p) => (p.id === id ? { ...p, deletedAt: Date.now() } : p)),
     }));
   },
   restorePerson: async (id) => {
+    const target = get().people.find((e) => e.id === id);
+    if (target && !target.deletedAt) return;
     await restorePersonInDb(id);
     set((state) => ({
       people: state.people.map((p) => (p.id === id ? { ...p, deletedAt: undefined } : p)),
     }));
   },
   permanentlyDelete: async (id) => {
+    if (!get().people.some((e) => e.id === id)) return;
     await permanentlyDeletePerson(id);
     set((state) => ({ people: state.people.filter((p) => p.id !== id) }));
   },
@@ -71,26 +110,35 @@ export const usePeopleStore = create<PeopleState>((set) => ({
 
 export function confirmMoveToBinPerson(id: string, name: string, onDeleted?: () => void) {
   useDialogStore.getState().show({
-    title: 'Move to bin?',
-    message: `"${name}" and their khata history will move to the Bin and be permanently deleted after ${BIN_RETENTION_DAYS} days.`,
-    confirmText: 'Move to Bin',
+    title: t('expenses.moveToBin.title'),
+    message: t('expenses.moveToBin.personMessage', { name, days: BIN_RETENTION_DAYS }),
+    confirmText: t('expenses.moveToBin.confirm'),
     destructive: true,
-    onConfirm: () => {
-      usePeopleStore.getState().moveToBin(id);
-      onDeleted?.();
+    onConfirm: async () => {
+      try {
+        await usePeopleStore.getState().moveToBin(id);
+        onDeleted?.();
+        showUndo(t('snackbar.personBinned'), () => usePeopleStore.getState().restorePerson(id));
+      } catch (error) {
+        showActionError(t('expenses.moveToBin.error'), error);
+      }
     },
   });
 }
 
 export function confirmPermanentDeletePerson(id: string, name: string, onDeleted?: () => void) {
   useDialogStore.getState().show({
-    title: 'Delete permanently?',
-    message: `"${name}" will be permanently deleted. This cannot be undone.`,
-    confirmText: 'Delete forever',
+    title: t('expenses.delete.title'),
+    message: t('expenses.delete.message', { name }),
+    confirmText: t('expenses.delete.confirm'),
     destructive: true,
-    onConfirm: () => {
-      usePeopleStore.getState().permanentlyDelete(id);
-      onDeleted?.();
+    onConfirm: async () => {
+      try {
+        await usePeopleStore.getState().permanentlyDelete(id);
+        onDeleted?.();
+      } catch (error) {
+        showActionError(t('expenses.delete.personError'), error);
+      }
     },
   });
 }

@@ -1,352 +1,183 @@
-import { useEffect, useMemo, useState } from 'react';
-import { PieChart } from 'react-native-gifted-charts';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { type ReactNode, useMemo, useRef } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { FadeIn } from 'react-native-reanimated';
-import { ErrorState } from '../../src/components/ErrorState';
-import { HomeLoadingSkeleton } from '../../src/components/HomeLoadingSkeleton';
-import { Icon } from '../../src/components/icons';
-import { CATEGORY_META } from '../../src/lib/categoryMeta';
-import { isInMonth } from '../../src/lib/monthFilter';
-import { safePush } from '../../src/lib/navGuard';
+import { useLanguage, useT } from '../../src/i18n';
+import { LabRibbon } from '../../src/components/charts/lab/LabRibbon';
+import { FadeInUpView } from '../../src/components/motion/FadeInUpView';
+import { Masthead } from '../../src/components/home/Masthead';
+import { groupRecentByDay, spendSummary } from '../../src/components/home/recent';
+import { RecentDays } from '../../src/components/home/RecentDays';
+import { SectionHead } from '../../src/components/home/SectionHead';
+import { SpendFacts } from '../../src/components/home/SpendFacts';
+import { SpendHero } from '../../src/components/home/SpendHero';
+import { useTodayKey } from '../../src/components/home/useTodayKey';
+import { HomeSkeleton } from '../../src/components/skeleton/ScreenSkeletons';
+import { SkeletonSwap } from '../../src/components/skeleton/Skeleton';
+import { useScreenStatus } from '../../src/components/skeleton/useScreenStatus';
+import { formatPercent, sharePercents } from '../../src/components/reports/format';
+import { AppText, EmptyState, ErrorState, SyncDot, useTabBarSpace } from '../../src/components/ui';
+import { groupCategoryTotals } from '../../src/lib/categories';
+import { DAILY_AVERAGE_ROUTE, dayListRoute } from '../../src/lib/dailySpend';
 import { formatAmount } from '../../src/lib/money';
+import { daysForAverage, isInMonth, monthName, monthYearLabel } from '../../src/lib/monthFilter';
+import { safePush } from '../../src/lib/navGuard';
 import { useMockRefresh } from '../../src/lib/useMockRefresh';
-import { confirmMoveToBin, useExpensesStore } from '../../src/store/useExpensesStore';
+import { useScrollToTopOnBlur } from '../../src/lib/useScrollToTopOnBlur';
+import { useCategoryResolver } from '../../src/store/useCategoriesStore';
+import { useExpensesStore } from '../../src/store/useExpensesStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
-import { radius, spacing, ThemeColors, useTheme } from '../../src/theme';
+import { spacing, useTheme } from '../../src/theme';
 
-type Status = 'loading' | 'success' | 'error';
+const RECENT_LIMIT = 5;
+const CATEGORY_LIMIT = 6;
 
 export default function Home() {
   const allExpenses = useExpensesStore((s) => s.expenses);
   useSettingsStore((s) => s.currencyCode);
+  const t = useT();
+  const language = useLanguage();
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const [status, setStatus] = useState<Status>('loading');
+  const todayKey = useTodayKey();
+  const bottom = useTabBarSpace();
+  const resolveCategory = useCategoryResolver();
+  const { status, retry } = useScreenStatus();
   const { refreshing, onRefresh } = useMockRefresh();
-
-  useEffect(() => {
-    const timer = setTimeout(() => setStatus('success'), 500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  function retry() {
-    setStatus('loading');
-    setTimeout(() => setStatus('success'), 500);
-  }
+  const scrollRef = useRef<ScrollView>(null);
+  useScrollToTopOnBlur(scrollRef);
 
   const expenses = useMemo(() => allExpenses.filter((e) => !e.deletedAt), [allExpenses]);
-  const recent = useMemo(() => expenses.slice(0, 4), [expenses]);
-  const thisMonthExpenses = useMemo(() => expenses.filter((e) => isInMonth(e.date)), [expenses]);
-
-  const categoryBreakdown = useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const e of thisMonthExpenses) {
-      totals.set(e.category, (totals.get(e.category) ?? 0) + Math.abs(e.amount));
-    }
-    return Array.from(totals.entries())
-      .map(([name, total]) => ({ name, total, ...CATEGORY_META[name] }))
-      .sort((a, b) => b.total - a.total);
-  }, [thisMonthExpenses]);
-
-  const monthTotal = categoryBreakdown.reduce((sum, c) => sum + c.total, 0);
-  const todayTotal = useMemo(
-    () => expenses.filter((e) => e.dateGroup === 'Today').reduce((sum, e) => sum + Math.abs(e.amount), 0),
-    [expenses],
+  const monthPrefix = todayKey.slice(0, 7);
+  const monthExpenses = useMemo(
+    () => expenses.filter((e) => e.date.startsWith(monthPrefix)),
+    [expenses, monthPrefix],
   );
-  const pieData = categoryBreakdown.map((c) => ({ value: c.total, color: c.color }));
+  const summary = useMemo(
+    () => spendSummary(expenses, todayKey, (date) => isInMonth(date)),
+    [expenses, todayKey],
+  );
+  const recentDays = useMemo(() => groupRecentByDay(expenses, RECENT_LIMIT), [expenses]);
+  const categories = useMemo(() => {
+    const totals = groupCategoryTotals(monthExpenses);
+    const percents = sharePercents(totals.map((c) => c.total));
+    const sum = totals.reduce((a, c) => a + c.total, 0);
+    return totals.slice(0, CATEGORY_LIMIT).map((c, i) => {
+      const { label, color } = resolveCategory(c.name);
+      const amountText = formatAmount(c.total);
+      const percentText = formatPercent(c.total, sum, percents[i]);
+      return {
+        key: c.name,
+        label,
+        amountText,
+        percentText,
+        value: c.total,
+        color,
+        accessibilityLabel: t('reports.categoryA11y', {
+          name: label,
+          amount: amountText,
+          percent: percentText.replace('%', ''),
+        }),
+        onPress: () => safePush(`/expense-list?month=0&category=${encodeURIComponent(c.name)}`),
+      };
+    });
+  }, [monthExpenses, resolveCategory, t]);
 
-  if (status === 'loading') {
+  const isEmpty = expenses.length === 0;
+  const month = monthName(0, language);
+  const daysInMonth = new Date(Number(monthPrefix.slice(0, 4)), Number(monthPrefix.slice(5, 7)), 0).getDate();
+  const dailyAverage = Math.round(summary.month / Math.max(1, daysForAverage(0)) / 100) * 100;
+
+  const header = <Masthead label={monthYearLabel(0, language)} right={<SyncDot />} />;
+
+  function screen(body: ReactNode) {
     return (
-      <SafeAreaView style={styles.screen} edges={['top']}>
-        <HomeLoadingSkeleton />
+      <SafeAreaView style={[styles.screen, { backgroundColor: colors.bgPrimary }]} edges={['top']}>
+        {header}
+        {body}
       </SafeAreaView>
     );
   }
 
-  if (status === 'error') {
-    return (
-      <SafeAreaView style={styles.screen} edges={['top']}>
-        <ErrorState
-          body="We couldn't load your dashboard. Check your connection and try again."
-          onRetry={retry}
-        />
-      </SafeAreaView>
-    );
-  }
+  if (status === 'error') return screen(<ErrorState body={t('home.errorBody')} onRetry={retry} />);
 
-  return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
-      <FlatList
-        data={recent}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.textSecondary}
-          />
-        }
-        ListHeaderComponent={
+  return screen(
+    <SkeletonSwap loading={status === 'loading'} skeleton={<HomeSkeleton />}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        ref={scrollRef}
+        contentContainerStyle={[styles.content, { paddingBottom: bottom }]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.textTertiary} />}
+      >
+        {isEmpty ? (
+          <EmptyState icon="wallet" title={t('home.empty.title')} body={t('home.empty.body')} />
+        ) : (
           <>
-            <View style={styles.header}>
-              <Text style={styles.monthLabel}>July 2026</Text>
-              <View style={styles.offlinePill}>
-                <View style={styles.offlineDot} />
-                <Text style={styles.offlineText}>Offline</Text>
-              </View>
-            </View>
-
-            <View style={styles.donutCard}>
-              <View style={styles.donutWrap}>
-                {monthTotal === 0 ? (
-                  <View style={styles.emptyRing}>
-                    <View style={styles.emptyRingHole}>
-                      <Text style={styles.donutTotal}>{formatAmount(0)}</Text>
-                      <Text style={styles.donutSubtitle}>spent in July</Text>
-                    </View>
-                  </View>
-                ) : (
-                  <PieChart
-                    data={pieData}
-                    donut
-                    radius={85}
-                    innerRadius={60}
-                    innerCircleColor={colors.bgSurface}
-                    centerLabelComponent={() => (
-                      <View style={styles.donutCenter}>
-                        <Text style={styles.donutTotal}>{formatAmount(monthTotal)}</Text>
-                        <Text style={styles.donutSubtitle}>spent in July</Text>
-                      </View>
-                    )}
+            <FadeInUpView index={0}>
+              <LabRibbon
+                totalText={formatAmount(summary.month)}
+                header={
+                  <SpendHero
+                    month={month}
+                    monthTotal={summary.month}
+                    todayTotal={summary.today}
+                    onPress={() => router.navigate('/reports')}
                   />
-                )}
-              </View>
-              {categoryBreakdown.length > 0 && (
-                <View style={styles.legend}>
-                  {categoryBreakdown.map((c) => (
-                    <View key={c.name} style={styles.legendRow}>
-                      <View style={[styles.legendDot, { backgroundColor: c.color }]} />
-                      <Text style={styles.legendName}>{c.name}</Text>
-                      <Text style={styles.legendAmount}>{formatAmount(c.total)}</Text>
-                    </View>
-                  ))}
-                </View>
+                }
+                items={categories}
+                footerLeft={t(summary.count === 1 ? 'reports.entries.one' : 'reports.entries.other', {
+                  count: summary.count,
+                })}
+                footerRight={t('home.dayOf', { day: daysForAverage(0), total: daysInMonth })}
+              />
+            </FadeInUpView>
+            <FadeInUpView index={1}>
+              <SpendFacts
+                todayTotal={summary.today}
+                dailyAverage={dailyAverage}
+                onOpenToday={() => safePush(dayListRoute(todayKey))}
+                onOpenAverage={() => safePush(DAILY_AVERAGE_ROUTE)}
+              />
+            </FadeInUpView>
+            <FadeInUpView index={2}>
+              <SectionHead
+                title={t('home.recent')}
+                right={
+                  recentDays.length > 0 ? (
+                    <Pressable
+                      onPress={() => safePush('/history')}
+                      hitSlop={{ left: 8, right: 8 }}
+                      style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('home.seeAll')}
+                    >
+                      <AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} variant="label" tone="secondary" style={styles.linkText}>
+                        {t('home.seeAll')}
+                      </AppText>
+                    </Pressable>
+                  ) : undefined
+                }
+              />
+              {recentDays.length === 0 ? (
+                <AppText variant="caption" tone="secondary" style={styles.note}>
+                  {t('home.noExpenses')}
+                </AppText>
+              ) : (
+                <RecentDays days={recentDays} />
               )}
-            </View>
-
-            <View style={styles.todayRow}>
-              <Text style={styles.todayLabel}>Today</Text>
-              <Text style={styles.todayAmount}>{formatAmount(todayTotal)}</Text>
-            </View>
-
-            <View style={styles.recentHeader}>
-              <Text style={styles.sectionTitle}>Recent</Text>
-              <Pressable onPress={() => safePush('/history')}>
-                <Text style={styles.seeAll}>See all</Text>
-              </Pressable>
-            </View>
+            </FadeInUpView>
           </>
-        }
-        renderItem={({ item, index }) => (
-          <Animated.View entering={FadeIn.duration(220).delay(Math.min(index, 6) * 40)}>
-            <Pressable
-              style={[styles.row, index === 0 && styles.rowFirst]}
-              onPress={() => safePush(`/expense/${item.id}`)}
-              onLongPress={() => confirmMoveToBin(item.id, item.note)}
-            >
-              <View style={[styles.rowIconWrap, { backgroundColor: item.color }]}>
-                <Icon name={item.icon} size={16} color="#FFFFFF" />
-              </View>
-              <View style={styles.rowText}>
-                <Text style={styles.rowNote}>{item.note}</Text>
-                <Text style={styles.rowTime}>{item.time}</Text>
-              </View>
-              <Text style={styles.rowAmount}>{formatAmount(item.amount)}</Text>
-            </Pressable>
-          </Animated.View>
         )}
-        ListEmptyComponent={<Text style={styles.empty}>No expenses yet — tap + to add one.</Text>}
-      />
-    </SafeAreaView>
+      </ScrollView>
+    </SkeletonSwap>,
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.bgPrimary,
-    },
-    list: {
-      padding: spacing.md,
-      paddingTop: spacing.lg,
-    },
-    header: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: spacing.md,
-    },
-    monthLabel: {
-      color: colors.textSecondary,
-      fontSize: 15,
-    },
-    offlinePill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      backgroundColor: colors.bgSurface,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingHorizontal: 11,
-      paddingVertical: 5,
-      borderRadius: radius.full,
-    },
-    offlineDot: {
-      width: 6,
-      height: 6,
-      borderRadius: radius.full,
-      backgroundColor: colors.warning,
-    },
-    offlineText: {
-      color: colors.warning,
-      fontSize: 11,
-      fontFamily: 'Inter_500Medium',
-    },
-    donutCard: {
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.card,
-      padding: spacing.md,
-      marginBottom: spacing.lg,
-    },
-    donutWrap: {
-      alignItems: 'center',
-      marginBottom: spacing.md,
-    },
-    donutCenter: {
-      alignItems: 'center',
-    },
-    emptyRing: {
-      width: 170,
-      height: 170,
-      borderRadius: 85,
-      borderWidth: 14,
-      borderColor: colors.bgElevated,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    emptyRingHole: {
-      alignItems: 'center',
-    },
-    donutTotal: {
-      color: colors.textPrimary,
-      fontSize: 17,
-      fontFamily: 'Inter_700Bold',
-      fontVariant: ['tabular-nums'],
-    },
-    donutSubtitle: {
-      color: colors.textSecondary,
-      fontSize: 11,
-      marginTop: 1,
-    },
-    legend: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    legendRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      width: '47%',
-    },
-    legendDot: {
-      width: 10,
-      height: 10,
-      borderRadius: radius.full,
-    },
-    legendName: {
-      color: colors.textPrimary,
-      fontSize: 13,
-    },
-    legendAmount: {
-      color: colors.textSecondary,
-      fontSize: 12.5,
-      fontFamily: 'Inter_600SemiBold',
-      marginLeft: 'auto',
-      fontVariant: ['tabular-nums'],
-    },
-    todayRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginBottom: spacing.sm,
-    },
-    todayLabel: {
-      color: colors.textSecondary,
-      fontSize: 13,
-    },
-    todayAmount: {
-      color: colors.textPrimary,
-      fontSize: 15,
-      fontFamily: 'Inter_600SemiBold',
-      fontVariant: ['tabular-nums'],
-    },
-    recentHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: spacing.sm,
-    },
-    sectionTitle: {
-      color: colors.textPrimary,
-      fontSize: 17,
-      fontFamily: 'Inter_600SemiBold',
-    },
-    seeAll: {
-      color: colors.info,
-      fontSize: 12.5,
-    },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      paddingVertical: spacing.sm,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-    },
-    rowFirst: {
-      borderTopWidth: 0,
-    },
-    rowIconWrap: {
-      width: 36,
-      height: 36,
-      borderRadius: radius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    rowText: {
-      flex: 1,
-    },
-    rowNote: {
-      color: colors.textPrimary,
-      fontSize: 15,
-    },
-    rowTime: {
-      color: colors.textSecondary,
-      fontSize: 12,
-    },
-    rowAmount: {
-      color: colors.moneyOut,
-      fontSize: 15,
-      fontFamily: 'Inter_600SemiBold',
-      fontVariant: ['tabular-nums'],
-    },
-    empty: {
-      color: colors.textSecondary,
-      fontSize: 13,
-      textAlign: 'center',
-      marginTop: spacing.lg,
-    },
-  });
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { paddingHorizontal: spacing.screen, paddingTop: spacing.sm, flexGrow: 1 },
+  link: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
+  linkText: { textDecorationLine: 'underline' },
+  note: { paddingHorizontal: spacing.xs },
+  pressed: { opacity: 0.6 },
+});

@@ -1,289 +1,278 @@
-import { router } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
+  ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AmountDisplay } from '../src/components/AmountDisplay';
-import { DatePickerSheet } from '../src/components/DatePickerSheet';
-import { Icon } from '../src/components/icons';
-import { NumericKeypad } from '../src/components/NumericKeypad';
-import { TimePickerSheet } from '../src/components/TimePickerSheet';
-import { applyKey, rawToPaisas } from '../src/lib/amountInput';
-import { formatDisplayDate, formatDisplayTime } from '../src/lib/dateGroup';
+import {
+  CategoryGridSheet,
+  CategoryPicker,
+  CategorySheetState,
+} from '../src/components/CategoryPicker';
+import { CategoryTiles } from '../src/components/composer/CategoryTiles';
+import { DateTimeChips } from '../src/components/composer/DateTimeChips';
+import { NoteField } from '../src/components/composer/NoteField';
+import { ExpressionAmount } from '../src/components/ExpressionAmount';
+import { useSaveMotion } from '../src/components/motion/useSaveMotion';
+import { KEY_HEIGHT, KEY_HEIGHT_COMPACT, NumericKeypad } from '../src/components/NumericKeypad';
+import { ActionButton } from '../src/components/ui/ActionButton';
+import { AppText } from '../src/components/ui/AppText';
+import { IconButton } from '../src/components/ui/IconButton';
+import { ScreenHeader } from '../src/components/ui/ScreenHeader';
+import { useT } from '../src/i18n';
+import { applyExpressionKey, resolveAmount } from '../src/lib/amountExpression';
+import { paisasToRaw } from '../src/lib/amountInput';
 import { haptics } from '../src/lib/haptics';
+import { formatAmount } from '../src/lib/money';
+import { safeBack, safeReplace } from '../src/lib/navGuard';
+import { shouldShowKeypad, useBlurOnKeyboardHide } from '../src/lib/noteInput';
+import { showSaveError } from '../src/lib/saveError';
+import { useCategoryResolver, useCustomCategories } from '../src/store/useCategoriesStore';
 import { useExpensesStore } from '../src/store/useExpensesStore';
-import { chipColors, radius, spacing, ThemeColors, useTheme } from '../src/theme';
+import { controlHeight, spacing, useTheme } from '../src/theme';
 
-const CATEGORIES = [
-  { name: 'Food', icon: 'coffee' as const },
-  { name: 'Rent', icon: 'building' as const },
-  { name: 'Bills', icon: 'zap' as const },
-  { name: 'Transport', icon: 'truck' as const },
-  { name: 'Other', icon: 'zap' as const },
-];
+const DEFAULT_CATEGORY = 'Food';
+const COMPACT_HEIGHT = 720;
 
 export default function AddExpense() {
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const t = useT();
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const [raw, setRaw] = useState('');
-  const [categoryIndex, setCategoryIndex] = useState(0);
-  const [note, setNote] = useState('');
-  const [categoryListOpen, setCategoryListOpen] = useState(false);
-  const [date, setDate] = useState(new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [showTimePicker, setShowTimePicker] = useState(false);
+  const resolve = useCategoryResolver();
+  const { id, amount: amountParam } = useLocalSearchParams<{ id?: string; amount?: string }>();
+  const editing = useExpensesStore((s) => (id ? s.expenses.find((e) => e.id === id) : undefined));
+  const isEdit = !!id && !!editing;
+  const [expression, setExpression] = useState(() => {
+    if (editing) return paisasToRaw(editing.amount);
+    return amountParam && /^\d{1,10}(\.\d{1,2})?$/.test(amountParam) ? amountParam : '';
+  });
+  const customs = useCustomCategories();
+  const [category, setCategory] = useState(
+    () => editing?.category || customs[0]?.name || DEFAULT_CATEGORY,
+  );
+  const [note, setNote] = useState(() => (editing ? editing.note : ''));
+  const [date, setDate] = useState(() =>
+    editing?.occurredAt !== undefined ? new Date(editing.occurredAt) : new Date(),
+  );
+  const [sheet, setSheet] = useState<CategorySheetState>({ mode: 'closed' });
+  const [shakeKey, setShakeKey] = useState(0);
+  const [noteFocused, setNoteFocused] = useState(false);
   const submittingRef = useRef(false);
-  const category = CATEGORIES[categoryIndex];
+  const noteRef = useRef<TextInput>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
+    });
+    return () => sub.remove();
+  }, []);
+  const resolution = useMemo(() => resolveAmount(expression), [expression]);
   const addExpense = useExpensesStore((s) => s.addExpense);
+  const updateExpense = useExpensesStore((s) => s.updateExpense);
+  const compact = windowHeight < COMPACT_HEIGHT;
+  const canSave = resolution.ok;
+  const saveMotion = useSaveMotion(canSave);
+
+  useBlurOnKeyboardHide(noteRef);
 
   function handleKeyPress(key: string) {
-    setRaw((prev) => applyKey(prev, key));
+    setExpression((prev) => applyExpressionKey(prev, key));
   }
 
   async function handleSave() {
-    const amount = rawToPaisas(raw);
-    if (submittingRef.current || amount === 0) return;
+    if (submittingRef.current) return;
+    if (!resolution.ok) {
+      haptics.warning();
+      setShakeKey((k) => k + 1);
+      return;
+    }
+    const amount = resolution.paisas;
     submittingRef.current = true;
-    haptics.success();
-    await addExpense({
-      note: note.trim() || category.name,
-      amount: -amount,
-      category: category.name,
-      occurredAt: date,
-      source: 'manual',
-    });
-    router.back();
+    try {
+      const trimmedNote = note.trim();
+      const noteIsAuto =
+        !trimmedNote ||
+        (!!editing &&
+          trimmedNote === editing.note.trim() &&
+          editing.note.trim() === editing.category);
+      const finalNote = noteIsAuto ? category : trimmedNote;
+      if (isEdit && id) {
+        await updateExpense(id, { note: finalNote, amount: -amount, category, occurredAt: date });
+      } else {
+        await addExpense({
+          note: finalNote,
+          amount: -amount,
+          category,
+          occurredAt: date,
+          source: 'manual',
+        });
+      }
+      haptics.success();
+      saveMotion.succeed(safeBack);
+    } catch (error) {
+      submittingRef.current = false;
+      showSaveError('expense', error);
+    }
   }
+
+  const categoryLabel = resolve(category).label;
+  const saveLabel = isEdit
+    ? t('expenses.saveChanges')
+    : canSave
+      ? t('expenses.saveWith', { amount: formatAmount(resolution.paisas), category: categoryLabel })
+      : t('expenses.save');
 
   return (
     <KeyboardAvoidingView
-      style={styles.overlay}
+      style={[styles.screen, { backgroundColor: colors.bgPrimary, paddingTop: insets.top }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <Pressable style={styles.overlayBackdrop} onPress={() => router.back()} />
-      <View style={[styles.sheet, { maxHeight: windowHeight * 0.9 }]}>
-        <View style={styles.handle} />
-        <View style={[styles.content, { paddingBottom: spacing.lg + insets.bottom }]}>
-          <AmountDisplay paisas={rawToPaisas(raw)} />
+      <ScreenHeader
+        backLabel={t('expenses.close')}
+        titleRole="sheetTitle"
+        title={isEdit ? t('expenses.edit.title') : t('expenses.add.title')}
+        right={
+          isEdit ? undefined : (
+            <IconButton
+              icon="camera"
+              accessibilityLabel={t('expenses.scanA11y')}
+              onPress={() => {
+                haptics.tap();
+                safeReplace('/scan-receipt');
+              }}
+            />
+          )
+        }
+      />
 
-          <Pressable
-            style={[styles.categoryRow, categoryListOpen && styles.categoryRowOpen]}
-            onPress={() => setCategoryListOpen((open) => !open)}
-          >
-            <View style={[styles.categoryIconWrap, { backgroundColor: chipColors[categoryIndex % chipColors.length] }]}>
-              <Icon name={category.icon} size={14} color="#FFFFFF" />
-            </View>
-            <View style={styles.categoryTextWrap}>
-              <Text style={styles.categoryLabel}>Category</Text>
-              <Text style={styles.categoryName}>{category.name}</Text>
-            </View>
-            <View style={{ transform: [{ rotate: categoryListOpen ? '180deg' : '0deg' }] }}>
-              <Icon name="chevrondown" size={16} color={colors.textSecondary} />
-            </View>
-          </Pressable>
-
-          {categoryListOpen && (
-            <View style={styles.categoryList}>
-              {CATEGORIES.map((c, i) => (
-                <Pressable
-                  key={c.name}
-                  style={[styles.categoryListItem, i === CATEGORIES.length - 1 && styles.categoryListItemLast]}
-                  onPress={() => {
-                    setCategoryIndex(i);
-                    setCategoryListOpen(false);
-                  }}
-                >
-                  <View style={[styles.categoryIconWrap, { backgroundColor: chipColors[i % chipColors.length] }]}>
-                    <Icon name={c.icon} size={14} color="#FFFFFF" />
-                  </View>
-                  <Text style={styles.categoryListText}>{c.name}</Text>
-                  {i === categoryIndex && <Icon name="check" size={16} color={colors.textPrimary} />}
-                </Pressable>
-              ))}
-            </View>
-          )}
-
-          <View style={styles.dateTimeRow}>
-            <Pressable style={[styles.row, styles.dateTimeCell]} onPress={() => setShowDatePicker(true)}>
-              <Text style={styles.rowLabel}>Date</Text>
-              <Text style={styles.rowValue}>{formatDisplayDate(date)}</Text>
-            </Pressable>
-            <Pressable style={[styles.row, styles.dateTimeCell]} onPress={() => setShowTimePicker(true)}>
-              <Text style={styles.rowLabel}>Time</Text>
-              <Text style={styles.rowValue}>{formatDisplayTime(date)}</Text>
-            </Pressable>
-          </View>
-
-          <DatePickerSheet
-            visible={showDatePicker}
-            date={date}
-            onSelect={setDate}
-            onClose={() => setShowDatePicker(false)}
-          />
-
-          <TimePickerSheet
-            visible={showTimePicker}
-            date={date}
-            onSelect={setDate}
-            onClose={() => setShowTimePicker(false)}
-          />
-
-          <TextInput
-            value={note}
-            onChangeText={setNote}
-            placeholder="Add a note (optional)"
-            placeholderTextColor={colors.textSecondary}
-            style={styles.noteInput}
-          />
-
-          <NumericKeypad onKeyPress={handleKeyPress} />
-
-          <Pressable style={styles.saveButton} onPress={handleSave}>
-            <Text style={styles.saveButtonText}>Save</Text>
-          </Pressable>
-        </View>
+      <View style={[styles.amount, compact && styles.amountCompact]}>
+        {!compact && (
+          <AppText variant="meta" tone="tertiary" align="center">
+            {t('expenses.amountLabel')}
+          </AppText>
+        )}
+        <ExpressionAmount expression={expression} shakeKey={shakeKey} compact={compact} />
       </View>
+
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        contentContainerStyle={[styles.fields, compact && styles.fieldsCompact]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.block}>
+          {!compact && !noteFocused && (
+            <AppText variant="label" tone="secondary" style={styles.blockLabel}>
+              {t('categories.title')}
+            </AppText>
+          )}
+          {compact ? (
+            <CategoryPicker value={category} onChange={setCategory} />
+          ) : (
+            <CategoryTiles
+              value={category}
+              onChange={setCategory}
+              onMore={() => setSheet({ mode: 'grid' })}
+              onEdit={(custom) => setSheet({ mode: 'editor', editing: custom, fromGrid: false })}
+            />
+          )}
+        </View>
+
+        <DateTimeChips date={date} onChange={setDate} />
+
+        <NoteField
+          ref={noteRef}
+          value={note}
+          onChangeText={setNote}
+          placeholder={t('expenses.notePlaceholder')}
+          accessibilityLabel={t('expenses.noteA11y')}
+          onFocus={() => {
+            setNoteFocused(true);
+            setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+          }}
+          onBlur={() => setNoteFocused(false)}
+        />
+      </ScrollView>
+
+      <View
+        style={[
+          styles.footer,
+          { paddingBottom: insets.bottom + (compact ? spacing.sm : spacing.stackGap) },
+        ]}
+      >
+        {shouldShowKeypad(noteFocused) && (
+          <NumericKeypad
+            onKeyPress={handleKeyPress}
+            keyHeight={compact ? KEY_HEIGHT_COMPACT : KEY_HEIGHT}
+          />
+        )}
+        <Animated.View style={saveMotion.style}>
+          <ActionButton
+            label={saveLabel}
+            accessibilityLabel={saveLabel}
+            icon={canSave ? 'check' : undefined}
+            onPress={handleSave}
+            disabled={!canSave}
+            style={!compact && styles.save}
+          />
+        </Animated.View>
+      </View>
+
+      <CategoryGridSheet
+        sheet={sheet}
+        onSheetChange={setSheet}
+        value={category}
+        onChange={setCategory}
+      />
     </KeyboardAvoidingView>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    overlay: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    overlayBackdrop: {
-      ...StyleSheet.absoluteFill,
-    },
-    sheet: {
-      backgroundColor: colors.bgSurface,
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
-    },
-    handle: {
-      width: 36,
-      height: 4,
-      borderRadius: radius.full,
-      backgroundColor: colors.border,
-      alignSelf: 'center',
-      marginTop: 10,
-      marginBottom: 6,
-    },
-    content: {
-      padding: spacing.md,
-      paddingTop: spacing.sm,
-      paddingBottom: spacing.lg,
-      gap: spacing.sm + 2,
-    },
-    row: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      backgroundColor: colors.bgElevated,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 3,
-      paddingHorizontal: spacing.sm + 3,
-    },
-    dateTimeRow: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-    },
-    dateTimeCell: {
-      flex: 1,
-    },
-    rowLabel: {
-      color: colors.textSecondary,
-      fontSize: 14,
-    },
-    rowValue: {
-      color: colors.textPrimary,
-      fontSize: 14,
-      fontFamily: 'Inter_500Medium',
-    },
-    categoryRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      backgroundColor: colors.bgElevated,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm,
-      paddingHorizontal: spacing.sm + 3,
-    },
-    categoryRowOpen: {
-      borderBottomLeftRadius: 0,
-      borderBottomRightRadius: 0,
-    },
-    categoryIconWrap: {
-      width: 26,
-      height: 26,
-      borderRadius: radius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    categoryTextWrap: {
-      flex: 1,
-    },
-    categoryLabel: {
-      color: colors.textSecondary,
-      fontSize: 11,
-    },
-    categoryName: {
-      color: colors.textPrimary,
-      fontSize: 14.5,
-      fontFamily: 'Inter_500Medium',
-    },
-    categoryList: {
-      backgroundColor: colors.bgElevated,
-      borderBottomLeftRadius: radius.button,
-      borderBottomRightRadius: radius.button,
-      marginTop: -(spacing.sm + 2),
-      overflow: 'hidden',
-    },
-    categoryListItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      paddingVertical: spacing.sm,
-      paddingHorizontal: spacing.sm + 3,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-    },
-    categoryListItemLast: {
-      paddingBottom: spacing.sm + 3,
-    },
-    categoryListText: {
-      flex: 1,
-      color: colors.textPrimary,
-      fontSize: 14.5,
-    },
-    noteInput: {
-      backgroundColor: colors.bgElevated,
-      borderRadius: radius.button,
-      padding: spacing.sm + 3,
-      color: colors.textPrimary,
-      fontSize: 14,
-    },
-    saveButton: {
-      backgroundColor: colors.accent,
-      borderRadius: radius.button,
-      paddingVertical: spacing.sm + 7,
-      alignItems: 'center',
-      marginTop: spacing.xs,
-    },
-    saveButtonText: {
-      color: colors.bgPrimary,
-      fontSize: 15,
-      fontFamily: 'Inter_600SemiBold',
-    },
-  });
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  amount: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.xs,
+  },
+  amountCompact: {
+    paddingTop: 0,
+  },
+  scroll: {
+    flex: 1,
+  },
+  fields: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.md,
+    gap: spacing.stackGap,
+  },
+  fieldsCompact: {
+    gap: spacing.sm,
+  },
+  block: {
+    gap: spacing.sm,
+  },
+  blockLabel: {
+    marginHorizontal: spacing.xs,
+  },
+  footer: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.sm,
+    gap: spacing.stackGap,
+  },
+  save: {
+    minHeight: controlHeight.button + 8,
+  },
+});

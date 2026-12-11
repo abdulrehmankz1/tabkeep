@@ -1,0 +1,16 @@
+export default {
+  'calculator.title': 'Calculator',
+  'calculator.back': 'Back',
+  'calculator.openHistory': 'History open karein',
+  'calculator.closeHistory': 'History close karein',
+  'calculator.recent': 'Recent',
+  'calculator.clearHistory': 'History clear karein',
+  'calculator.noHistory': 'Abhi koi history nahi',
+  'calculator.useInExpense': 'Expense mein use karein',
+  'calculator.useInExpenseA11y': 'Result expense mein use karein',
+  'calculator.err.empty': 'Pehle kuch likhein',
+  'calculator.err.malformed': 'Calculation ghalat hai',
+  'calculator.err.divide_by_zero': 'Zero se divide nahi ho sakta',
+  'calculator.err.overflow': 'Number bohat bara hai',
+  'calculator.err.too_long': 'Calculation bohat lambi hai',
+} as Record<string, string>;

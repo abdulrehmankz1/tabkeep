@@ -1,0 +1,25 @@
+TabKeep icon, concept A: "coin on the ledger line"
+
+Rationale (one sentence):
+The app's own lavender coin (the + FAB with its dashed ring), stamped with a T, sits on a khata book's double red rule, so the icon is the product's signature motif placed on a ledger line rather than a generic wallet or rupee sign.
+
+Colours
+  #121118  ink / paper (dark)        background
+  #B9ABFF  brand lavender            coin face
+  #7A6CCC  darker lavender           coin hard bottom edge (the FAB "press edge" on brand)
+  #15122B  onBrand                   T monogram and dashed ring
+  #C4727A  ledger margin red         double rule (moneyOut #FF939A at 75% over ink)
+  #FFFFFF  on transparent            monochrome layer (T and dashes are knocked out)
+
+Geometry (1024 canvas)
+  Adaptive foreground: coin diameter 480 centred at (512, 500), bottom edge offset 24.
+    Furthest point from canvas centre is 252px; the 66% safe circle has radius 338px.
+  Adaptive background: solid ink plus two 18px horizontal rules at y 600 and 636.
+  icon.png (full bleed): coin diameter 600, rules 22px at y 628 and 672.
+  Dashed ring: 18 dashes at 82% of the coin radius. T: 44% of coin diameter, stroke 13.5%.
+  No gradients, no text other than the T, flat fills only.
+
+Rejected during iteration
+  v1 had the double rule as a vertical margin on the left: lopsided, and the circle mask cut it to scraps.
+  Also tried: rule vertical through the centre (read as a medal), tilted T (read as a mistake),
+  split double stem T (read as pi), double underline inside the coin (too busy at 48px).

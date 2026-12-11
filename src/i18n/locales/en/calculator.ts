@@ -1,0 +1,16 @@
+export default {
+  'calculator.title': 'Calculator',
+  'calculator.back': 'Back',
+  'calculator.openHistory': 'Open history',
+  'calculator.closeHistory': 'Close history',
+  'calculator.recent': 'Recent',
+  'calculator.clearHistory': 'Clear history',
+  'calculator.noHistory': 'No calculations yet',
+  'calculator.useInExpense': 'Use in expense',
+  'calculator.useInExpenseA11y': 'Use result in expense',
+  'calculator.err.empty': 'Nothing to calculate',
+  'calculator.err.malformed': 'Check the calculation',
+  'calculator.err.divide_by_zero': "Can't divide by zero",
+  'calculator.err.overflow': 'Number too large',
+  'calculator.err.too_long': 'Calculation too long',
+} as Record<string, string>;
