@@ -1,9 +1,12 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Animated, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useT } from '../i18n';
 import { haptics } from '../lib/haptics';
-import { borderWidth, fontFamily, radius, spacing, textStyles, ThemeColors, useTheme } from '../theme';
+import { controlHeight, maxFontScale, radius, spacing, textStyles, ThemeColors, useTheme } from '../theme';
+import { ActionButton } from './ui/ActionButton';
+import { AppText } from './ui/AppText';
+import { BottomSheet } from './ui/BottomSheet';
+import { IconButton } from './ui/IconButton';
 
 interface TimePickerSheetProps {
   visible: boolean;
@@ -12,7 +15,7 @@ interface TimePickerSheetProps {
   onClose: () => void;
 }
 
-const ITEM_HEIGHT = 40;
+const ITEM_HEIGHT = 44;
 const VISIBLE_ROWS = 5;
 const PADDING_ROWS = Math.floor(VISIBLE_ROWS / 2);
 
@@ -44,9 +47,14 @@ const WheelItem = memo(function WheelItem({
   const rotateX = scrollY.interpolate({ inputRange: range, outputRange: ['-55deg', '-28deg', '0deg', '28deg', '55deg'], extrapolate: 'clamp' });
 
   return (
-    <Pressable onPress={() => onPress(index)}>
+    <Pressable
+      onPress={() => onPress(index)}
+      style={styles.wheelPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
       <Animated.View style={[styles.wheelItem, { opacity, transform: [{ perspective: 400 }, { rotateX }, { scale }] }]}>
-        <Text style={styles.wheelText}>{label}</Text>
+        <Text style={styles.wheelText} maxFontSizeMultiplier={maxFontScale.numericMedium}>{label}</Text>
       </Animated.View>
     </Pressable>
   );
@@ -122,7 +130,6 @@ function TimePickerContent({
   styles: Styles;
 }) {
   const t = useT();
-  const insets = useSafeAreaInsets();
   const hour24 = date.getHours();
   const initialPeriod = hour24 >= 12 ? 1 : 0;
   const initialHour = hour24 % 12 === 0 ? 12 : hour24 % 12;
@@ -153,34 +160,26 @@ function TimePickerContent({
   }
 
   return (
-    <View style={styles.overlay}>
-      <Pressable style={styles.overlayBackdrop} onPress={onClose} accessibilityLabel={t('expenses.close')} />
-      <View style={[styles.sheet, { paddingBottom: spacing.md + insets.bottom }]} accessibilityViewIsModal>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
+    <>
+      <View style={styles.header}>
+        <AppText variant="sheetTitle" accessibilityRole="header" style={styles.title}>
           {t('dates.selectTime')}
-        </Text>
-
-        <View style={styles.wheelRow}>
-          <View style={styles.highlightBar} pointerEvents="none" />
-          <WheelColumn data={HOURS} initialIndex={initialHourIndex} onChange={setHourIndex} styles={styles} />
-          <Text style={styles.colon}>:</Text>
-          <WheelColumn data={MINUTES} initialIndex={initialMinute} onChange={setMinuteIndex} styles={styles} />
-          <View style={styles.periodColumn}>
-            <WheelColumn data={PERIODS} initialIndex={initialPeriod} onChange={setPeriodIndex} styles={styles} />
-          </View>
-        </View>
-
-        <Pressable
-          style={({ pressed }) => [styles.doneButton, pressed && styles.doneButtonPressed]}
-          onPress={handleDone}
-          accessibilityRole="button"
-          accessibilityLabel={t('dates.done')}
-        >
-          <Text style={styles.doneButtonText}>{t('dates.done')}</Text>
-        </Pressable>
+        </AppText>
+        <IconButton icon="x" accessibilityLabel={t('expenses.close')} onPress={onClose} />
       </View>
-    </View>
+
+      <View style={styles.wheelRow}>
+        <View style={styles.highlightBar} pointerEvents="none" />
+        <WheelColumn data={HOURS} initialIndex={initialHourIndex} onChange={setHourIndex} styles={styles} />
+        <Text style={styles.colon} maxFontSizeMultiplier={maxFontScale.numericMedium}>:</Text>
+        <WheelColumn data={MINUTES} initialIndex={initialMinute} onChange={setMinuteIndex} styles={styles} />
+        <View style={styles.periodColumn}>
+          <WheelColumn data={PERIODS} initialIndex={initialPeriod} onChange={setPeriodIndex} styles={styles} />
+        </View>
+      </View>
+
+      <ActionButton label={t('dates.done')} onPress={handleDone} style={styles.done} />
+    </>
   );
 }
 
@@ -189,41 +188,23 @@ export function TimePickerSheet({ visible, date, onSelect, onClose }: TimePicker
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <BottomSheet visible={visible} onClose={onClose}>
       {visible && <TimePickerContent date={date} onSelect={onSelect} onClose={onClose} styles={styles} />}
-    </Modal>
+    </BottomSheet>
   );
 }
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    overlay: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    overlayBackdrop: {
-      ...StyleSheet.absoluteFill,
-      backgroundColor: colors.overlay,
-    },
-    sheet: {
-      backgroundColor: colors.surface,
-      borderTopLeftRadius: radius.xl,
-      borderTopRightRadius: radius.xl,
-      paddingHorizontal: spacing.md,
-      boxShadow: `0 -12px 40px -12px ${colors.shadow}`,
-    },
-    handle: {
-      width: 40,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: colors.rule,
-      alignSelf: 'center',
-      marginTop: spacing.sm,
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      minHeight: controlHeight.iconButton,
+      marginRight: -spacing.sm,
+      marginBottom: spacing.sm,
     },
     title: {
-      ...textStyles.sheetTitle,
-      color: colors.textPrimary,
-      lineHeight: 48,
+      flex: 1,
     },
     wheelRow: {
       flexDirection: 'row',
@@ -236,47 +217,35 @@ const createStyles = (colors: ThemeColors) =>
       right: 0,
       top: ITEM_HEIGHT * PADDING_ROWS,
       height: ITEM_HEIGHT,
-      borderRadius: radius.md,
-      backgroundColor: colors.raised,
-      borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
+      borderRadius: radius.input,
+      backgroundColor: colors.bgSurfaceAlt,
+    },
+    wheelPress: {
+      height: ITEM_HEIGHT,
     },
     wheelItem: {
       height: ITEM_HEIGHT,
-      width: 56,
+      width: 64,
       alignItems: 'center',
       justifyContent: 'center',
     },
     wheelText: {
       ...textStyles.numericLarge,
-      fontSize: 21,
+      fontSize: textStyles.numericMedium.fontSize + 4,
+      lineHeight: textStyles.numericMedium.lineHeight + 4,
       color: colors.textPrimary,
     },
     colon: {
+      ...textStyles.numericLarge,
+      fontSize: textStyles.numericMedium.fontSize + 4,
+      lineHeight: textStyles.numericMedium.lineHeight + 4,
       color: colors.textTertiary,
-      fontSize: 21,
-      fontFamily: fontFamily.monoSemiBold,
       marginHorizontal: 2,
     },
     periodColumn: {
       marginLeft: spacing.sm,
     },
-    doneButton: {
-      backgroundColor: colors.brand,
-      borderRadius: radius.md,
-      height: 52,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: spacing.md,
-      boxShadow: `0 3px 0 ${colors.pressEdge}`,
-    },
-    doneButtonPressed: {
-      transform: [{ translateY: 3 }],
-      boxShadow: 'none',
-    },
-    doneButtonText: {
-      ...textStyles.button,
-      fontSize: 17,
-      color: colors.onBrand,
+    done: {
+      marginTop: spacing.sm,
     },
   });

@@ -1,10 +1,12 @@
-import { useMemo } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import { fontFamily, spacing, ThemeColors, useTheme } from '../theme';
+import { Image, StyleProp, StyleSheet, Text, TextStyle, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { fontFamily, useTheme } from '../theme';
 
 interface WordmarkProps {
   size?: number;
-  showName?: boolean;
+  color?: string;
+  maxFontSizeMultiplier?: number;
+  style?: StyleProp<TextStyle>;
 }
 
 export function BrandMark({ size = 26 }: { size?: number }) {
@@ -18,28 +20,59 @@ export function BrandMark({ size = 26 }: { size?: number }) {
   );
 }
 
-export function Wordmark({ size = 26, showName = true }: WordmarkProps) {
+export function BrandTile({ size = 56 }: { size?: number }) {
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-
+  const glyph = Math.round(size * 0.54);
   return (
-    <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel="TabKeep">
-      <BrandMark size={size} />
-      {showName && <Text style={[styles.text, { fontSize: Math.max(17, size * 0.62) }]}>TabKeep</Text>}
+    <View
+      style={[
+        styles.tile,
+        { width: size, height: size, borderRadius: size * 0.29, backgroundColor: colors.onAccent },
+      ]}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Svg
+        width={glyph}
+        height={glyph}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke={colors.accent}
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <Path d="M7 3h10v18l-5-4-5 4z" />
+      </Svg>
     </View>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm + 2,
-    },
-    text: {
-      color: colors.textPrimary,
-      fontFamily: fontFamily.headingBold,
-      letterSpacing: -0.3,
-    },
-  });
+export function Wordmark({ size = 26, color, maxFontSizeMultiplier = 1.2, style }: WordmarkProps) {
+  const colors = useTheme();
+  return (
+    <Text
+      style={[
+        styles.text,
+        { fontSize: size, lineHeight: Math.round(size * 1.25), color: color ?? colors.textPrimary },
+        style,
+      ]}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
+      accessibilityRole="image"
+      accessibilityLabel="TabKeep"
+    >
+      TabKeep
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  tile: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  text: {
+    fontFamily: fontFamily.bold,
+    letterSpacing: -0.2,
+  },
+});

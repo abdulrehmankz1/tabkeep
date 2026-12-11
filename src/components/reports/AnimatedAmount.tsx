@@ -10,9 +10,10 @@ interface Props {
   size: number;
   prefixColor?: string;
   duration?: number;
+  maxFontSizeMultiplier?: number;
 }
 
-export function AnimatedAmount({ value, style, size, prefixColor, duration = 700 }: Props) {
+export function AnimatedAmount({ value, style, size, prefixColor, duration = 700, maxFontSizeMultiplier }: Props) {
   const reduceMotion = useReducedMotion();
   const [shown, setShown] = useState(reduceMotion ? value : 0);
   const fromRef = useRef(reduceMotion ? value : 0);
@@ -37,5 +38,5 @@ export function AnimatedAmount({ value, style, size, prefixColor, duration = 700
     return () => cancelAnimationFrame(frame);
   }, [value, duration, reduceMotion]);
 
-  return <MoneyText text={formatAmount(reduceMotion ? value : shown)} style={style} size={size} prefixColor={prefixColor} />;
+  return <MoneyText text={formatAmount(reduceMotion ? value : shown)} style={style} size={size} prefixColor={prefixColor} maxFontSizeMultiplier={maxFontSizeMultiplier} />;
 }

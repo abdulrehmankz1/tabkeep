@@ -2,7 +2,7 @@ import { memo, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { formatLogDate, LogField, LogRow, METER_GROUPS } from '../lib/logSheet';
 import { isBuiltInField, isNumericBuiltIn, LogColumnConfig, ResolvedColumn, visibleColumns } from '../lib/logSheetColumns';
-import { fontFamily, radius, spacing, ThemeColors, useTheme } from '../theme';
+import { borderWidth, maxFontScale, radius, spacing, textStyles, ThemeColors, useTheme } from '../theme';
 import { exactLogNumber } from './LogRowCard';
 
 const COLUMN_WIDTHS: Record<LogField, number> = {
@@ -62,12 +62,12 @@ function LogSheetTableBase({ rows, columns: config, showFlags = true, onCellPres
   const bands = useMemo(() => groupHeaders(columns), [columns]);
 
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+    <ScrollView keyboardShouldPersistTaps="handled" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scroll}>
       <View style={styles.table}>
         <View style={styles.groupRow}>
           {bands.map((g, i) => (
             <View key={i} style={[styles.groupCell, { width: g.width }]}>
-              {!!g.label && <Text style={styles.groupText}>{g.label}</Text>}
+              {!!g.label && <Text maxFontSizeMultiplier={maxFontScale.label} style={styles.groupText}>{g.label}</Text>}
             </View>
           ))}
         </View>
@@ -99,7 +99,7 @@ function LogSheetTableBase({ rows, columns: config, showFlags = true, onCellPres
                     flag === 'fixed' && styles.cellFixed,
                   ]}
                 >
-                  <Text
+                  <Text maxFontSizeMultiplier={maxFontScale.numeric}
                     style={[styles.cellText, isText && styles.cellTextLeft, derived && styles.cellDerived]}
                     numberOfLines={isText ? 2 : 1}
                     adjustsFontSizeToFit={!isText}
@@ -121,38 +121,36 @@ export const LogSheetTable = memo(LogSheetTableBase);
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    scroll: { paddingHorizontal: spacing.md },
+    scroll: { paddingHorizontal: spacing.screen },
     table: {
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.button,
-      overflow: 'hidden',
       backgroundColor: colors.bgSurface,
+      borderRadius: radius.card,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.borderSoft,
+      overflow: 'hidden',
     },
-    groupRow: { flexDirection: 'row', backgroundColor: colors.bgElevated },
-    groupCell: { paddingVertical: 6, alignItems: 'center' },
-    groupText: { color: colors.textSecondary, fontSize: 13, fontFamily: fontFamily.bodySemiBold, letterSpacing: 0.3 },
-    row: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border },
-    rowAlt: { backgroundColor: colors.bgPrimary },
-    headerRow: { backgroundColor: colors.bgElevated, minHeight: 44 },
+    groupRow: { flexDirection: 'row', backgroundColor: colors.bgSurfaceAlt },
+    groupCell: { paddingTop: spacing.sm, paddingBottom: spacing.xs, alignItems: 'center' },
+    groupText: { ...textStyles.label, color: colors.textSecondary },
+    row: { flexDirection: 'row', borderTopWidth: borderWidth.hairline, borderTopColor: colors.borderSoft },
+    rowAlt: {},
+    headerRow: { minHeight: 44, backgroundColor: colors.bgSurfaceAlt, borderTopWidth: 0 },
     headerCell: { justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 6 },
     headerText: {
-      color: colors.textPrimary,
-      fontSize: 13,
-      lineHeight: 15,
-      fontFamily: fontFamily.bodySemiBold,
+      color: colors.textSecondary,
+      ...textStyles.label,
       textAlign: 'center',
     },
     cell: {
       paddingVertical: 10,
       paddingHorizontal: 6,
       justifyContent: 'center',
-      borderLeftWidth: 1,
+      borderLeftWidth: borderWidth.underline,
       borderLeftColor: 'transparent',
     },
-    cellCheck: { backgroundColor: colors.warning + '33', borderLeftColor: colors.warning },
-    cellFixed: { backgroundColor: colors.info + '22', borderLeftColor: colors.info },
-    cellText: { color: colors.textPrimary, fontSize: 14, textAlign: 'center', fontFamily: fontFamily.monoMedium, fontVariant: ['tabular-nums'] },
+    cellCheck: { backgroundColor: colors.warning + '1F', borderLeftColor: colors.warning },
+    cellFixed: { backgroundColor: colors.info + '14', borderLeftColor: colors.info },
+    cellText: { ...textStyles.numeric, color: colors.textPrimary, textAlign: 'center' },
     cellTextLeft: { textAlign: 'left' },
     cellDerived: { color: colors.textSecondary },
   });

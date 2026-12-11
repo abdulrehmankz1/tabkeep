@@ -22,7 +22,7 @@ import {
 } from '../lib/cropMath';
 import { haptics } from '../lib/haptics';
 import { getImageSize, renderPhotoEdit } from '../lib/photoEdit';
-import { darkColors, radius, spacing } from '../theme';
+import { borderWidth, darkColors, radius, spacing, textStyles, maxFontScale } from '../theme';
 import { Icon, IconName } from './icons';
 import { useT } from '../i18n';
 
@@ -238,8 +238,8 @@ export function PhotoEditor({ uri, onCancel, onDone }: PhotoEditorProps) {
     >
       <GestureHandlerRootView style={styles.root}>
         <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
-          <Text style={styles.title}>Rotate & crop</Text>
-          <Text style={styles.subtitle}>Drag the corners or edges to crop</Text>
+          <Text maxFontSizeMultiplier={maxFontScale.sheetTitle} style={styles.title}>{t('logsheets.editor.title')}</Text>
+          <Text style={styles.subtitle}>{t('logsheets.editor.subtitle')}</Text>
         </View>
 
         <View style={styles.stage} onLayout={onStageLayout}>
@@ -271,7 +271,7 @@ export function PhotoEditor({ uri, onCancel, onDone }: PhotoEditorProps) {
               ))}
             </>
           ) : (
-            <ActivityIndicator style={StyleSheet.absoluteFill} color="#FFFFFF" />
+            <ActivityIndicator style={StyleSheet.absoluteFill} color={darkColors.textPrimary} />
           )}
         </View>
 
@@ -292,8 +292,8 @@ export function PhotoEditor({ uri, onCancel, onDone }: PhotoEditorProps) {
                   tool.a11y
                 }
               >
-                <Icon name={tool.icon} size={20} color="#FFFFFF" />
-                <Text style={styles.toolText}>{tool.label}</Text>
+                <Icon name={tool.icon} size={20} color={darkColors.textPrimary} />
+                <Text maxFontSizeMultiplier={maxFontScale.label} style={styles.toolText}>{tool.label}</Text>
               </Pressable>
             ))}
           </View>
@@ -303,7 +303,7 @@ export function PhotoEditor({ uri, onCancel, onDone }: PhotoEditorProps) {
               onPress={onCancel}
               disabled={saving}
             >
-              <Text style={styles.secondaryText}>{t('common.cancel')}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.secondaryText}>{t('common.cancel')}</Text>
             </Pressable>
             <Pressable
               style={[styles.primary, !size && styles.disabled]}
@@ -311,11 +311,11 @@ export function PhotoEditor({ uri, onCancel, onDone }: PhotoEditorProps) {
               disabled={saving || !size}
             >
               {saving ? (
-                <ActivityIndicator color={darkColors.bgPrimary} />
+                <ActivityIndicator color={darkColors.onAccent} />
               ) : (
                 <>
-                  <Icon name="check" size={18} color={darkColors.bgPrimary} />
-                  <Text style={styles.primaryText}>{t('common.done')}</Text>
+                  <Icon name="check" size={18} color={darkColors.onAccent} />
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.primaryText}>{t('common.done')}</Text>
                 </>
               )}
             </Pressable>
@@ -356,13 +356,13 @@ const IN = HANDLE / 2 - MARK_W;
 const OUT = HANDLE / 2 + MARK_W - MARK;
 const markBase = {
   position: 'absolute' as const,
-  borderColor: '#FFFFFF',
+  borderColor: darkColors.textPrimary,
   width: MARK,
   height: MARK,
 };
 const barH = {
   position: 'absolute' as const,
-  backgroundColor: '#FFFFFF',
+  backgroundColor: darkColors.textPrimary,
   width: 26,
   height: 4,
   borderRadius: 2,
@@ -371,7 +371,7 @@ const barH = {
 };
 const barV = {
   position: 'absolute' as const,
-  backgroundColor: '#FFFFFF',
+  backgroundColor: darkColors.textPrimary,
   width: 4,
   height: 26,
   borderRadius: 2,
@@ -393,8 +393,8 @@ const HANDLE_MARK = StyleSheet.create({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000000' },
   header: { alignItems: 'center', paddingHorizontal: spacing.md, gap: 2 },
-  title: { color: '#FFFFFF', fontSize: 16, fontFamily: 'Inter_600SemiBold' },
-  subtitle: { color: 'rgba(255,255,255,0.65)', fontSize: 13.5 },
+  title: { ...textStyles.sheetTitle, color: darkColors.textPrimary },
+  subtitle: { ...textStyles.caption, color: 'rgba(255,255,255,0.65)' },
   stage: { flex: 1, overflow: 'hidden' },
   dim: { position: 'absolute', backgroundColor: 'rgba(0,0,0,0.6)' },
   dimFull: { top: 0, left: 0, right: 0 },
@@ -427,9 +427,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
     borderRadius: radius.button,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
-  toolText: { color: '#FFFFFF', fontSize: 13, fontFamily: 'Inter_500Medium' },
+  toolText: { ...textStyles.label, color: darkColors.textPrimary },
   pressed: { opacity: 0.7 },
   actionRow: { flexDirection: 'row', gap: spacing.sm + 4 },
   secondary: {
@@ -438,10 +438,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.button,
-    borderWidth: 1,
+    borderWidth: borderWidth.hairline,
     borderColor: 'rgba(255,255,255,0.35)',
   },
-  secondaryText: { color: '#FFFFFF', fontSize: 16, fontFamily: 'Inter_600SemiBold' },
+  secondaryText: { ...textStyles.button, color: darkColors.textPrimary, flexShrink: 1 },
   primary: {
     flex: 1.4,
     height: 52,
@@ -450,8 +450,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
     borderRadius: radius.button,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: darkColors.accent,
   },
-  primaryText: { color: darkColors.bgPrimary, fontSize: 16, fontFamily: 'Inter_600SemiBold' },
+  primaryText: { ...textStyles.button, color: darkColors.onAccent, flexShrink: 1 },
   disabled: { opacity: 0.4 },
 });

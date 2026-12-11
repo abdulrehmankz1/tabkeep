@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useLanguage, useT } from '../../i18n';
 import { formatDisplayDate } from '../../lib/dateGroup';
 import { haptics } from '../../lib/haptics';
@@ -9,44 +9,38 @@ import { safePush } from '../../lib/navGuard';
 import { showActionError } from '../../lib/saveError';
 import { useDialogStore } from '../../store/useDialogStore';
 import { usePeopleStore } from '../../store/usePeopleStore';
+import { showUndo } from '../../store/useSnackbarStore';
 import { PersonEntry } from '../../data/mockPeople';
-import { fontFamily, radius, spacing, textStyles, ThemeColors, useTheme } from '../../theme';
-import { formatFigure, MarginRule } from './ledger';
+import { borderWidth, fontFamily, maxFontScale, spacing, textStyles, useTheme } from '../../theme';
+import { rowExiting, useEntranceWindow } from '../motion/peopleMotion';
+import { RevealView } from '../motion/RevealView';
+import { AmountText } from '../ui/AmountText';
+import { ICON_TILE, IconTile } from '../ui/Row';
 import { buildEditRoute, buildEntryActionOptions } from './entryActions';
 import { EntryActionsSheet } from './EntryActionsSheet';
-import { EntryGroup } from './personStats';
+import { SurfaceCard } from './kit';
+import { EntryGroup, entryDayLabel, entryMeta, runningBalanceWords } from './personStats';
+
+const ENTRANCE_OFFSET = 2;
 
 interface PersonTimelineProps {
   groups: EntryGroup[];
   personId: string;
+  todayKey: string;
 }
 
-const FIGURE_FONT_SIZE = 14;
-
-function figureWidth(text: string): number {
-  let width = 8;
-  for (const ch of text) width += /[0-9]/.test(ch) ? FIGURE_FONT_SIZE * 0.68 : FIGURE_FONT_SIZE * 0.4;
-  return Math.ceil(width);
-}
-
-export function PersonTimeline({ groups, personId }: PersonTimelineProps) {
+export function PersonTimeline({ groups, personId, todayKey }: PersonTimelineProps) {
   const t = useT();
   const language = useLanguage();
-  const [selected, setSelected] = useState<PersonEntry | null>(null);
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const { amtWidth, balWidth } = useMemo(() => {
-    let amt = 0;
-    let bal = 0;
-    for (const group of groups) {
-      for (const { entry, runningBalance } of group.items) {
-        amt = Math.max(amt, figureWidth(formatFigure(entry.amount)));
-        bal = Math.max(bal, figureWidth(`${runningBalance < 0 ? '-' : ''}${formatFigure(runningBalance)}`));
-      }
-    }
-    return { amtWidth: { width: Math.max(82, amt) }, balWidth: { width: Math.max(86, bal) } };
-  }, [groups]);
-  let rowIndex = 0;
+  const [selected, setSelected] = useState<PersonEntry | null>(null);
+  const reduceMotion = useReducedMotion();
+  const entrance = useEntranceWindow();
+  const offsets: number[] = [];
+  groups.reduce((n, g) => {
+    offsets.push(n);
+    return n + g.items.length;
+  }, ENTRANCE_OFFSET);
 
   function openEntry(entry: PersonEntry) {
     haptics.select();
@@ -69,6 +63,7 @@ export function PersonTimeline({ groups, personId }: PersonTimelineProps) {
         try {
           await usePeopleStore.getState().deleteEntry(personId, entry.id);
           haptics.success();
+          showUndo(t('snackbar.entryDeleted'), () => usePeopleStore.getState().restoreEntry(personId, entry));
         } catch (error) {
           showActionError(t('people.entry.deleteFailed'), error);
         }
@@ -77,92 +72,111 @@ export function PersonTimeline({ groups, personId }: PersonTimelineProps) {
   }
 
   return (
-    <View style={styles.card}>
-      <View style={[styles.row, styles.headRow]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <Text style={[styles.head, styles.colNote]}>{t('people.ledger.note')}</Text>
-        <Text style={[styles.head, styles.colAmt, amtWidth, styles.right]}>{t('people.ledger.gave')}</Text>
-        <Text style={[styles.head, styles.colAmt, amtWidth, styles.right]}>{t('people.ledger.got')}</Text>
-        <MarginRule />
-        <Text style={[styles.head, styles.colBal, balWidth, styles.right]}>{t('people.ledger.balance')}</Text>
-      </View>
-
-      {groups.map((group) => (
-        <View key={group.key}>
-          <View style={styles.groupRow}>
-            <Text style={styles.groupLabel} accessibilityRole="header" numberOfLines={1}>
+    <View>
+      {groups.map((group, gi) => (
+        <Animated.View key={`${group.key}:${gi}`} style={styles.section} exiting={rowExiting(reduceMotion)}>
+          <View style={[styles.groupHead, styles.groupMonth]}>
+            <Text
+              style={[textStyles.label, styles.groupLabel, { color: colors.textSecondary }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={maxFontScale.label}
+              accessibilityRole="header"
+            >
               {group.label}
             </Text>
-            <View style={styles.groupLine} />
+            <Text
+              style={[textStyles.numericSmall, styles.groupTotal, { color: colors.textSecondary }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={maxFontScale.meta}
+            >
+              {groupTotal(group)}
+            </Text>
           </View>
-          {group.items.map(({ entry, runningBalance }) => {
-            const gave = entry.direction === 'gave';
-            const delay = Math.min(rowIndex++, 10) * 35;
-            const directionLabel = gave ? t('people.gave') : t('people.got');
-            const hasNote = !!entry.note?.trim();
-            const balTone =
-              runningBalance === 0 ? colors.textTertiary : runningBalance > 0 ? colors.moneyIn : colors.moneyOut;
-            const balanceCaption =
-              runningBalance === 0
-                ? t('people.timeline.settled')
-                : t('people.timeline.balance', {
-                    amount: `${runningBalance > 0 ? '' : '-'}${formatAmount(Math.abs(runningBalance))}`,
-                  });
-            return (
-              <Animated.View key={entry.id} entering={FadeInDown.duration(260).delay(delay)} style={styles.entryWrap}>
-              <Pressable
-                style={({ pressed }) => [styles.row, styles.entryRow, pressed && styles.pressed]}
-                onPress={() => openEntry(entry)}
-                onLongPress={() => openEntry(entry)}
-                accessible
-                accessibilityRole="button"
-                accessibilityHint={t('people.entry.openA11y')}
-                accessibilityLabel={`${t('people.timeline.a11yEntry', {
-                  what: directionLabel,
-                  amount: formatAmount(entry.amount),
-                  note: hasNote ? `, ${entry.note}` : '',
-                  group: group.label,
-                  time: entry.time,
-                })}. ${balanceCaption}`}
-              >
-                <View style={styles.colNote}>
-                  <Text style={[styles.note, !hasNote && styles.noteMuted]} numberOfLines={2}>
-                    {hasNote ? entry.note : directionLabel}
-                  </Text>
-                  <Text style={styles.time} numberOfLines={1}>
-                    {entry.time}
-                  </Text>
-                </View>
-                <Text
-                  style={[styles.num, styles.colAmt, amtWidth, styles.right, { color: colors.moneyOut }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.7}
-                >
-                  {gave ? formatFigure(entry.amount) : ''}
-                </Text>
-                <Text
-                  style={[styles.num, styles.colAmt, amtWidth, styles.right, { color: colors.moneyIn }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.7}
-                >
-                  {gave ? '' : formatFigure(entry.amount)}
-                </Text>
-                <MarginRule />
-                <Text
-                  style={[styles.num, styles.bal, styles.colBal, balWidth, styles.right, { color: balTone }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.7}
-                >
-                  {runningBalance < 0 ? '-' : ''}
-                  {formatFigure(runningBalance)}
-                </Text>
-              </Pressable>
-              </Animated.View>
-            );
-          })}
-        </View>
+          <SurfaceCard>
+            {group.items.map(({ entry, runningBalance }, i) => {
+              const gave = entry.direction === 'gave';
+              const directionLabel = gave ? t('people.gave') : t('people.got');
+              const note = entry.note?.trim();
+              const day = entryDayLabel(entry.date, todayKey, language);
+              const balanceWords = runningBalanceWords(t, runningBalance);
+              const balanceText =
+                runningBalance === 0
+                  ? t('people.timeline.settled')
+                  : t('people.timeline.balance', {
+                      amount: formatAmount(Math.abs(runningBalance)),
+                    });
+              return (
+                <Animated.View key={entry.id} exiting={rowExiting(reduceMotion)}>
+                  <RevealView index={entrance ? offsets[gi] + i : 0}>
+                  {i > 0 && (
+                    <View style={[styles.divider, { backgroundColor: colors.borderSoft }]} />
+                  )}
+                  <Pressable
+                    onPress={() => openEntry(entry)}
+                    onLongPress={() => openEntry(entry)}
+                    accessibilityRole="button"
+                    accessibilityHint={t('people.entry.openA11y')}
+                    accessibilityLabel={`${t('people.timeline.a11yEntry', {
+                      what: directionLabel,
+                      amount: formatAmount(entry.amount),
+                      note: note ? `, ${note}` : '',
+                      group: day,
+                      time: entry.time,
+                    })}. ${balanceWords}`}
+                    style={({ pressed }) => [
+                      styles.row,
+                      pressed && { backgroundColor: colors.bgPressed },
+                    ]}
+                  >
+                    <IconTile
+                      icon={gave ? 'arrowup' : 'arrowdown'}
+                      color={gave ? colors.moneyOut : colors.moneyIn}
+                      background={gave ? colors.moneyOutSoft : colors.moneyInSoft}
+                    />
+                    <View style={styles.main}>
+                      <Text
+                        style={[textStyles.bodyStrong, { color: colors.textPrimary }]}
+                        numberOfLines={2}
+                        maxFontSizeMultiplier={maxFontScale.bodyStrong}
+                      >
+                        {note || directionLabel}
+                      </Text>
+                      <Text
+                        style={[textStyles.meta, { color: colors.textTertiary }]}
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={maxFontScale.meta}
+                      >
+                        {entryMeta([note ? directionLabel : undefined, day, entry.time])}
+                      </Text>
+                    </View>
+                    <View style={styles.amtCol}>
+                      <AmountText
+                        amount={entry.amount}
+                        tone={gave ? 'out' : 'in'}
+                        sign
+                        role="numeric"
+                        accessibilityLabel=""
+                        textStyle={styles.amount}
+                      />
+                      <Text
+                        style={[
+                          textStyles.numericSmall,
+                          styles.bal,
+                          { color: colors.textTertiary },
+                        ]}
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={maxFontScale.meta}
+                      >
+                        {balanceText}
+                      </Text>
+                    </View>
+                  </Pressable>
+                  </RevealView>
+                </Animated.View>
+              );
+            })}
+          </SurfaceCard>
+        </Animated.View>
       ))}
       <EntryActionsSheet
         visible={!!selected}
@@ -197,101 +211,37 @@ export function PersonTimeline({ groups, personId }: PersonTimelineProps) {
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    card: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.card,
-      borderWidth: 1,
-      borderColor: colors.rule,
-      paddingHorizontal: spacing.sm,
-      paddingBottom: spacing.xs,
-      overflow: 'hidden',
-    },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    headRow: {
-      minHeight: 34,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.rule,
-    },
-    entryWrap: {
-      borderBottomWidth: 1,
-      borderBottomColor: colors.ruleSoft,
-    },
-    entryRow: {
-      minHeight: 48,
-    },
-    pressed: {
-      opacity: 0.6,
-    },
-    head: {
-      ...textStyles.label,
-      fontSize: 13,
-      letterSpacing: 0.8,
-      color: colors.textTertiary,
-      paddingHorizontal: 4,
-    },
-    colNote: {
-      flex: 1,
-      minWidth: 0,
-    },
-    colAmt: {
-      width: 82,
-    },
-    colBal: {
-      width: 86,
-    },
-    right: {
-      textAlign: 'right',
-    },
-    groupRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      minHeight: 30,
-      paddingHorizontal: 4,
-      paddingTop: spacing.sm,
-    },
-    groupLabel: {
-      ...textStyles.stamp,
-      fontSize: 13,
-      color: colors.brand,
-    },
-    groupLine: {
-      flex: 1,
-      height: 1,
-      borderBottomWidth: 1,
-      borderStyle: 'dashed',
-      borderColor: colors.rule,
-    },
-    time: {
-      ...textStyles.numericSmall,
-      fontSize: 12,
-      color: colors.textTertiary,
-      paddingHorizontal: 4,
-      marginTop: 0,
-      paddingBottom: spacing.sm,
-    },
-    note: {
-      fontFamily: fontFamily.body,
-      fontSize: 14,
-      lineHeight: 17,
-      color: colors.textPrimary,
-      paddingHorizontal: 4,
-      paddingTop: spacing.sm,
-    },
-    noteMuted: {
-      color: colors.textTertiary,
-    },
-    num: {
-      ...textStyles.numeric,
-      fontSize: 14,
-      paddingHorizontal: 2,
-    },
-    bal: {
-      fontFamily: fontFamily.monoSemiBold,
-    },
-  });
+function groupTotal(group: EntryGroup): string {
+  const net = group.items.reduce(
+    (sum, { entry }) => sum + (entry.direction === 'gave' ? entry.amount : -entry.amount),
+    0,
+  );
+  const sign = net > 0 ? '+ ' : net < 0 ? '− ' : '';
+  return `${sign}${formatAmount(Math.abs(net))}`;
+}
+
+const styles = StyleSheet.create({
+  section: { marginTop: spacing.sm, gap: spacing.sm },
+  groupMonth: { paddingHorizontal: spacing.xs },
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  groupLabel: { flex: 1, minWidth: 0 },
+  groupTotal: { flexShrink: 0, textAlign: 'right' },
+  divider: {
+    height: borderWidth.hairline,
+    marginLeft: spacing.md + ICON_TILE + spacing.stackGap,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.stackGap,
+    paddingVertical: spacing.stackGap,
+    paddingHorizontal: spacing.md,
+    minHeight: 64,
+  },
+  main: { flex: 1, minWidth: 0, gap: 2 },
+  amtCol: { flexShrink: 0, alignItems: 'flex-end', maxWidth: '50%', gap: 2 },
+  amount: { fontFamily: fontFamily.bodyBold },
+  bal: { textAlign: 'right' },
+});
+
+export { styles as personTimelineStyles };

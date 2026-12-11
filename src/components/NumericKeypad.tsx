@@ -1,16 +1,10 @@
-import { Delete } from 'lucide-react-native';
-import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import { ReactNode, useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { useT } from '../i18n';
 import { haptics } from '../lib/haptics';
-import { borderWidth, fontFamily, motion, radius, spacing, ThemeColors, useTheme } from '../theme';
+import { radius, spacing, textStyles, ThemeColors, useTheme } from '../theme';
+import { Icon } from './icons';
+import { PopPressable } from './motion/PopPressable';
 
 const ROWS = [
   ['7', '8', '9', '÷'],
@@ -34,8 +28,9 @@ const A11Y: Record<string, string> = {
   '.': 'keypad.decimal',
 };
 
-const TRAVEL = 3;
-const RELEASE = { damping: 14, stiffness: 520, mass: 0.5 };
+export const KEY_HEIGHT = 56;
+export const KEY_HEIGHT_COMPACT = 48;
+const KEY_PRESS_SCALE = 0.95;
 
 type KeyKind = 'digit' | 'op' | 'fn';
 
@@ -45,7 +40,7 @@ interface NumericKeypadProps {
   keyHeight?: number;
 }
 
-export function NumericKeypad({ onKeyPress, showOperators = true, keyHeight = 52 }: NumericKeypadProps) {
+export function NumericKeypad({ onKeyPress, showOperators = true, keyHeight = KEY_HEIGHT }: NumericKeypadProps) {
   const t = useT();
   const colors = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -71,7 +66,6 @@ export function NumericKeypad({ onKeyPress, showOperators = true, keyHeight = 52
             return (
               <Key
                 key={key}
-                kind={kind}
                 height={keyHeight}
                 styles={styles}
                 accessibilityLabel={A11Y[key] ? t(A11Y[key]) : key}
@@ -80,7 +74,7 @@ export function NumericKeypad({ onKeyPress, showOperators = true, keyHeight = 52
                 onLongPress={key === 'back' ? handleClear : undefined}
               >
                 {key === 'back' ? (
-                  <Delete size={22} color={colors.textSecondary} strokeWidth={1.8} />
+                  <Icon name="erase" size={24} color={colors.textPrimary} />
                 ) : (
                   <Text style={[styles.keyText, kind === 'op' && styles.opText]} allowFontScaling={false}>
                     {LABELS[key] ?? key}
@@ -96,7 +90,6 @@ export function NumericKeypad({ onKeyPress, showOperators = true, keyHeight = 52
 }
 
 function Key({
-  kind,
   height,
   styles,
   accessibilityLabel,
@@ -105,45 +98,31 @@ function Key({
   onLongPress,
   children,
 }: {
-  kind: KeyKind;
   height: number;
   styles: ReturnType<typeof createStyles>;
   accessibilityLabel: string;
   accessibilityHint?: string;
   onPress: () => void;
   onLongPress?: () => void;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
-  const reduceMotion = useReducedMotion();
-  const depth = useSharedValue(0);
-  const faceStyle = useAnimatedStyle(() => ({ transform: [{ translateY: depth.get() }] }));
-
   return (
-    <Pressable
+    <PopPressable
+      scaleTo={KEY_PRESS_SCALE}
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={500}
-      onPressIn={() => depth.set(reduceMotion ? TRAVEL : withTiming(TRAVEL, { duration: motion.press }))}
-      onPressOut={() => depth.set(reduceMotion ? 0 : withSpring(0, RELEASE))}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
-      style={[styles.keyWell, { height: height + TRAVEL }]}
+      style={({ pressed }) => [
+        styles.keyFace,
+        { minHeight: height },
+        pressed && styles.keyPressed,
+      ]}
     >
-      <View style={[styles.keyEdge, { height }]} />
-      <Animated.View
-        style={[
-          styles.keyFace,
-          kind === 'op' && styles.opFace,
-          kind === 'fn' && styles.fnFace,
-          { height },
-          faceStyle,
-        ]}
-      >
-        {kind !== 'op' && <View style={styles.keyHighlight} pointerEvents="none" />}
-        {children}
-      </Animated.View>
-    </Pressable>
+      {children}
+    </PopPressable>
   );
 }
 
@@ -156,53 +135,22 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: 'row',
       gap: spacing.sm,
     },
-    keyWell: {
-      flex: 1,
-    },
-    keyEdge: {
-      position: 'absolute',
-      top: TRAVEL,
-      left: 0,
-      right: 0,
-      borderRadius: radius.md,
-      backgroundColor: colors.keyEdge,
-    },
     keyFace: {
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      right: 0,
-      borderRadius: radius.md,
+      flex: 1,
+      minHeight: KEY_HEIGHT_COMPACT,
+      borderRadius: radius.key,
       backgroundColor: colors.key,
-      borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
       alignItems: 'center',
       justifyContent: 'center',
-      overflow: 'hidden',
     },
-    fnFace: {
-      backgroundColor: colors.raised,
-    },
-    opFace: {
-      backgroundColor: colors.foilSoft,
-      borderColor: colors.foilSoft,
-    },
-    keyHighlight: {
-      position: 'absolute',
-      top: 0,
-      left: spacing.xs,
-      right: spacing.xs,
-      height: 1,
-      backgroundColor: colors.keyHighlight,
+    keyPressed: {
+      backgroundColor: colors.border,
     },
     keyText: {
+      ...textStyles.numericLarge,
       color: colors.textPrimary,
-      fontSize: 22,
-      fontFamily: fontFamily.monoMedium,
-      fontVariant: ['tabular-nums', 'lining-nums'],
     },
     opText: {
-      color: colors.foil,
-      fontSize: 24,
+      color: colors.textPrimary,
     },
   });

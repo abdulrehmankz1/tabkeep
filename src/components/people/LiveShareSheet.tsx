@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useState } from 'react';
+import { ActivityIndicator, Share, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useT } from '../../i18n';
 import { haptics } from '../../lib/haptics';
 import {
@@ -16,8 +16,14 @@ import { useAppFlowStore } from '../../store/useAppFlowStore';
 import { useDialogStore } from '../../store/useDialogStore';
 import { useProfileStore } from '../../store/useProfileStore';
 import { useShareStore } from '../../store/useShareStore';
-import { fontFamily, minTouchTarget, radius, spacing, ThemeColors, useTheme } from '../../theme';
-import { Icon, IconName } from '../icons';
+import { spacing, useTheme } from '../../theme';
+import { EnterView } from '../motion/EnterView';
+import { motionDuration } from '../motion/tokens';
+import { OptionRow, SheetOption } from '../OptionSheet';
+import { ActionButton } from '../ui/ActionButton';
+import { AppText } from '../ui/AppText';
+import { BottomSheet } from '../ui/BottomSheet';
+import { Card } from '../ui/Card';
 import { relativeTime } from './ViewingBadge';
 
 const guard = { busy: false };
@@ -30,11 +36,16 @@ interface LiveShareSheetProps {
   onClose: () => void;
 }
 
-export function LiveShareSheet({ visible, personId, personName, phone, onClose }: LiveShareSheetProps) {
+export function LiveShareSheet({
+  visible,
+  personId,
+  personName,
+  phone,
+  onClose,
+}: LiveShareSheetProps) {
   const t = useT();
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
   const isSignedIn = useAppFlowStore((s) => s.isSignedIn);
   const ownerName = useProfileStore((s) => s.name);
   const share = useShareStore((s) => s.shares[personId]);
@@ -99,7 +110,9 @@ export function LiveShareSheet({ visible, personId, personName, phone, onClose }
 
   const shareLink = () =>
     run(async (url) => {
-      await Share.share({ message: buildShareMessage(ownerName, personName, url) }).catch(() => undefined);
+      await Share.share({ message: buildShareMessage(ownerName, personName, url) }).catch(
+        () => undefined,
+      );
     });
 
   function stopSharing() {
@@ -131,116 +144,110 @@ export function LiveShareSheet({ visible, personId, personName, phone, onClose }
   }
 
   const working = phase !== 'idle';
-  const options: { key: string; icon: IconName; title: string; body: string; onPress: () => void; destructive?: boolean }[] = [
-    { key: 'whatsapp', icon: 'phone', title: t('people.live.send'), body: t('people.live.sendBody', { name: personName }), onPress: sendWhatsApp },
-    { key: 'share', icon: 'link', title: t('people.live.copy'), body: t('people.live.copyBody'), onPress: shareLink },
+  const options: SheetOption[] = [
+    {
+      key: 'whatsapp',
+      icon: 'whatsapp',
+      title: t('people.live.send'),
+      body: t('people.live.sendBody', { name: personName }),
+      onPress: sendWhatsApp,
+      disabled: working,
+    },
+    {
+      key: 'share',
+      icon: 'link',
+      title: t('people.live.copy'),
+      body: t('people.live.copyBody'),
+      onPress: shareLink,
+      disabled: working,
+    },
   ];
   if (share?.active) {
-    options.push({ key: 'stop', icon: 'trash', title: t('people.live.stop'), body: t('people.live.stopBody'), onPress: stopSharing, destructive: true });
+    options.push({
+      key: 'stop',
+      icon: 'trash',
+      title: t('people.live.stop'),
+      body: t('people.live.stopBody'),
+      onPress: stopSharing,
+      danger: true,
+      disabled: working,
+    });
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
-      <Pressable style={styles.backdrop} onPress={close} accessibilityLabel={t('people.live.close')} />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
-        <View style={styles.handle} />
-        <Text style={styles.title} accessibilityRole="header">
-          {t('people.live.title')}
-        </Text>
-        <ScrollView contentContainerStyle={styles.body} bounces={false}>
-          {!available ? (
-            <View style={styles.notice} accessibilityRole="alert">
-              <Text style={styles.noticeTitle}>{t('people.live.signIn')}</Text>
-              <Text style={styles.subtitle}>{t('people.live.signInBody')}</Text>
+    <BottomSheet
+      visible={visible}
+      onClose={close}
+      title={t('people.live.title')}
+      subtitle={available ? t('people.live.subtitle', { name: personName }) : undefined}
+    >
+      {!available ? (
+        <Card padded style={styles.block}>
+          <View accessibilityRole="alert" style={styles.notice}>
+            <AppText variant="bodyStrong">{t('people.live.signIn')}</AppText>
+            <AppText variant="caption" tone="secondary">
+              {t('people.live.signInBody')}
+            </AppText>
+          </View>
+        </Card>
+      ) : (
+        <>
+          {share?.active && (
+            <View style={styles.active} accessible>
+              <View style={[styles.dot, { backgroundColor: colors.moneyIn }]} />
+              <View style={styles.activeText}>
+                <AppText variant="bodyStrong">
+                  {share.lastViewedAt
+                    ? t('people.live.active', { when: relativeTime(t, share.lastViewedAt) })
+                    : t('people.live.activeNever')}
+                </AppText>
+                <AppText variant="meta" tone="secondary">
+                  {t('people.live.views', { count: share.viewCount })}
+                </AppText>
+              </View>
             </View>
-          ) : (
-            <>
-              <Text style={styles.subtitle}>{t('people.live.subtitle', { name: personName })}</Text>
-              {share?.active && (
-                <View style={styles.activeBox} accessible>
-                  <Text style={styles.activeText}>
-                    {share.lastViewedAt
-                      ? t('people.live.active', { when: relativeTime(t, share.lastViewedAt) })
-                      : t('people.live.activeNever')}
-                  </Text>
-                  <Text style={styles.meta}>{t('people.live.views', { count: share.viewCount })}</Text>
-                </View>
-              )}
-              {phase === 'waiting' && (
-                <View style={styles.hintRow} accessibilityLiveRegion="polite">
-                  <ActivityIndicator size="small" color={colors.brand} />
-                  <Text style={styles.hint}>{t('people.live.waiting')}</Text>
-                </View>
-              )}
-              {syncWarn && phase !== 'waiting' && <Text style={styles.warn}>{t('people.live.syncWarn')}</Text>}
-              {options.map((o) => (
-                <Pressable
-                  key={o.key}
-                  disabled={working}
-                  style={({ pressed }) => [styles.option, (pressed || working) && styles.pressed]}
-                  onPress={o.onPress}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: working }}
-                  accessibilityLabel={o.title}
-                >
-                  <View style={styles.optionIcon}>
-                    <Icon name={o.icon} size={20} color={o.destructive ? colors.moneyOut : colors.textPrimary} />
-                  </View>
-                  <View style={styles.optionBody}>
-                    <Text style={[styles.optionTitle, o.destructive && { color: colors.moneyOut }]}>{o.title}</Text>
-                    <Text style={styles.optionText}>{o.body}</Text>
-                  </View>
-                </Pressable>
-              ))}
-            </>
           )}
-        </ScrollView>
-        <Pressable style={styles.close} onPress={close} accessibilityRole="button" accessibilityLabel={t('people.live.close')}>
-          <Text style={styles.closeText}>{t('people.live.close')}</Text>
-        </Pressable>
-      </View>
-    </Modal>
+          {phase === 'waiting' && (
+            <EnterView
+              style={styles.hintRow}
+              accessibilityLiveRegion="polite"
+              enabled={!reduceMotion}
+              duration={motionDuration.fast}
+            >
+              <ActivityIndicator size="small" color={colors.textPrimary} />
+              <AppText variant="caption" tone="secondary" style={styles.shrink}>
+                {t('people.live.waiting')}
+              </AppText>
+            </EnterView>
+          )}
+          {syncWarn && phase !== 'waiting' && (
+            <AppText variant="caption" color={colors.warning}>
+              {t('people.live.syncWarn')}
+            </AppText>
+          )}
+          <Card style={styles.block}>
+            {options.map((o) => (
+              <OptionRow key={o.key} option={o} />
+            ))}
+          </Card>
+        </>
+      )}
+      <ActionButton variant="ghost" label={t('people.live.close')} onPress={close} />
+    </BottomSheet>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
-    sheet: {
-      backgroundColor: colors.bgElevated,
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.sm,
-      gap: spacing.sm,
-      maxHeight: '85%',
-    },
-    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: spacing.sm },
-    title: { color: colors.textPrimary, fontSize: 18, fontFamily: fontFamily.bodySemiBold },
-    body: { gap: spacing.sm },
-    subtitle: { color: colors.textSecondary, fontSize: 14, lineHeight: 19 },
-    notice: { backgroundColor: colors.bgSurface, borderRadius: radius.card, padding: spacing.md, gap: spacing.xs },
-    noticeTitle: { color: colors.textPrimary, fontSize: 16, fontFamily: fontFamily.bodySemiBold },
-    activeBox: { backgroundColor: colors.moneyInSoft, borderRadius: radius.card, padding: spacing.sm + 4, gap: 2 },
-    activeText: { color: colors.moneyIn, fontSize: 14, fontFamily: fontFamily.bodySemiBold, flexShrink: 1 },
-    meta: { color: colors.textSecondary, fontSize: 12 },
-    hintRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    hint: { color: colors.textSecondary, fontSize: 13, flexShrink: 1 },
-    warn: { color: colors.warning, fontSize: 13, lineHeight: 18 },
-    option: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm + 4,
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.card,
-      padding: spacing.sm + 6,
-      minHeight: minTouchTarget,
-    },
-    pressed: { opacity: 0.6 },
-    optionIcon: { width: 40, height: 40, borderRadius: radius.full, backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' },
-    optionBody: { flex: 1, minWidth: 0, gap: 2 },
-    optionTitle: { color: colors.textPrimary, fontSize: 16, fontFamily: fontFamily.bodySemiBold },
-    optionText: { color: colors.textSecondary, fontSize: 13 },
-    close: { minHeight: minTouchTarget, alignItems: 'center', justifyContent: 'center' },
-    closeText: { color: colors.textSecondary, fontSize: 15, fontFamily: fontFamily.bodySemiBold },
-  });
+const styles = StyleSheet.create({
+  block: { marginTop: spacing.xs },
+  notice: { gap: spacing.xs },
+  active: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 4,
+    paddingVertical: spacing.xs,
+  },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  activeText: { flex: 1, minWidth: 0, gap: 2 },
+  hintRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  shrink: { flexShrink: 1 },
+});

@@ -27,7 +27,7 @@ import { getAutoPref, MinText, RECEIPT_MIN_TEXT, setAutoPref } from '../lib/auto
 import { haptics } from '../lib/haptics';
 import { renderPhotoEdit } from '../lib/photoEdit';
 import { useAutoCapture } from '../lib/useAutoCapture';
-import { darkColors, radius, spacing } from '../theme';
+import { borderWidth, darkColors, radius, spacing, textStyles, maxFontScale } from '../theme';
 import { AutoCaptureChip, AutoCaptureRing, AutoToggle } from './AutoCaptureUI';
 import { Icon } from './icons';
 import { PhotoEditor } from './PhotoEditor';
@@ -374,7 +374,7 @@ export function CameraScanner({
             accessibilityLabel={t('logsheets.camera.editPhoto')}
           >
             <Icon name="crop" size={18} color="#FFFFFF" />
-            <Text style={styles.previewToolText}>{t('common.edit')}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.previewToolText}>{t('common.edit')}</Text>
           </Pressable>
         </View>
         <View style={styles.previewRow}>
@@ -398,15 +398,15 @@ export function CameraScanner({
                 disabled={rotating}
               >
                 <Icon name="camera" size={18} color="#FFFFFF" />
-                <Text style={styles.previewSecondaryText}>{t('logsheets.camera.retakeShort')}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.previewSecondaryText}>{t('logsheets.camera.retakeShort')}</Text>
               </Pressable>
               <Pressable
                 style={[styles.previewPrimary, rotating && styles.disabled]}
                 onPress={() => processImage(preview)}
                 disabled={rotating}
               >
-                <Icon name="check" size={18} color={darkColors.bgPrimary} />
-                <Text style={styles.previewPrimaryText}>{t('logsheets.camera.usePhoto')}</Text>
+                <Icon name="check" size={18} color={darkColors.onAccent} />
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.previewPrimaryText}>{t('logsheets.camera.usePhoto')}</Text>
               </Pressable>
             </>
           )}
@@ -428,19 +428,19 @@ export function CameraScanner({
         {failure.retryable && preview ? (
           <>
             <Pressable style={styles.dialogPrimary} onPress={handleTryAgain}>
-              <Text style={styles.dialogPrimaryText}>{t('common.tryAgainButton')}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.dialogPrimaryText}>{t('common.tryAgainButton')}</Text>
             </Pressable>
             <Pressable style={[styles.dialogSecondary, styles.dialogSpaced]} onPress={handleRetake}>
-              <Text style={styles.dialogSecondaryText}>{t('logsheets.camera.retake')}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.dialogSecondaryText}>{t('logsheets.camera.retake')}</Text>
             </Pressable>
           </>
         ) : (
           <Pressable style={styles.dialogPrimary} onPress={handleRetake}>
-            <Text style={styles.dialogPrimaryText}>{t('logsheets.camera.retake')}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.dialogPrimaryText}>{t('logsheets.camera.retake')}</Text>
           </Pressable>
         )}
         <Pressable style={styles.dialogSecondary} onPress={onManual}>
-          <Text style={styles.dialogSecondaryText}>{t('logsheets.manual')}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.dialogSecondaryText}>{t('logsheets.manual')}</Text>
         </Pressable>
       </View>
     </View>
@@ -453,18 +453,18 @@ export function CameraScanner({
         <View style={styles.permissionIconWrap}>
           <Icon name="camera" size={26} color={darkColors.textSecondary} />
         </View>
-        <Text style={styles.permissionTitle}>{t('account.profile.cameraTitle')}</Text>
+        <Text maxFontSizeMultiplier={maxFontScale.title} style={styles.permissionTitle}>{t('account.profile.cameraTitle')}</Text>
         <Text style={styles.permissionBody}>{permissionBody}</Text>
         <Pressable style={styles.permissionButton} onPress={handlePermission}>
-          <Text style={styles.permissionButtonText}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.permissionButtonText}>
             {permission.canAskAgain ? t('logsheets.camera.grant') : t('logsheets.camera.openSettings')}
           </Text>
         </Pressable>
         <Pressable onPress={handlePickFromGallery} hitSlop={8}>
-          <Text style={styles.permissionLink}>{t('logsheets.camera.galleryInstead')}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.permissionLink}>{t('logsheets.camera.galleryInstead')}</Text>
         </Pressable>
         <Pressable onPress={() => safeBack()} hitSlop={8}>
-          <Text style={styles.permissionLink}>{t('common.cancel')}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.permissionLink}>{t('common.cancel')}</Text>
         </Pressable>
         {previewLayer}
         {failureDialog}
@@ -539,8 +539,8 @@ export function CameraScanner({
             hitSlop={10}
             accessibilityLabel={t('logsheets.camera.flash', { mode: t(FLASH_KEYS[flash]) })}
           >
-            <Icon name="zap" size={16} color={flashActive ? darkColors.bgPrimary : '#FFFFFF'} />
-            <Text style={[styles.flashText, flashActive && styles.flashTextActive]}>
+            <Icon name="zap" size={16} color={flashActive ? darkColors.onAccent : '#FFFFFF'} />
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.label} style={[styles.flashText, flashActive && styles.flashTextActive]}>
               {t(FLASH_KEYS[flash])}
             </Text>
           </Pressable>
@@ -555,7 +555,7 @@ export function CameraScanner({
           accessibilityLabel={t('logsheets.camera.pickGallery')}
         >
           <Icon name="image" size={22} color="#FFFFFF" />
-          <Text style={styles.sideLabel}>{t('account.profile.gallery')}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.sideLabel}>{t('account.profile.gallery')}</Text>
         </Pressable>
         <Pressable
           style={({ pressed }) => [styles.shutter, pressed && styles.shutterPressed]}
@@ -564,7 +564,7 @@ export function CameraScanner({
           accessibilityLabel={t('logsheets.camera.takePhoto')}
         >
           {processing ? (
-            <ActivityIndicator color="#0A0A0A" />
+            <ActivityIndicator color={darkColors.onAccent} />
           ) : (
             <View style={styles.shutterInner} />
           )}
@@ -585,7 +585,7 @@ export function CameraScanner({
               )}
               {batch.count > 0 && (
                 <View style={styles.batchBadge}>
-                  <Text style={styles.batchBadgeText}>{batch.count}</Text>
+                  <Text maxFontSizeMultiplier={maxFontScale.label} style={styles.batchBadgeText}>{batch.count}</Text>
                 </View>
               )}
             </View>
@@ -599,7 +599,7 @@ export function CameraScanner({
             accessibilityLabel={t('logsheets.manual')}
           >
             <Icon name="edit" size={22} color="#FFFFFF" />
-            <Text style={styles.sideLabel}>{t('logsheets.camera.manualShort')}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.sideLabel}>{t('logsheets.camera.manualShort')}</Text>
           </Pressable>
         )}
       </View>
@@ -653,7 +653,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: 'rgba(255,255,255,0.14)',
   },
-  previewToolText: { color: '#FFFFFF', fontSize: 14.5, fontFamily: 'Inter_600SemiBold' },
+  previewToolText: { ...textStyles.label, color: '#FFFFFF', flexShrink: 1 },
   hidden: { opacity: 0 },
   previewSecondary: {
     flex: 1,
@@ -663,10 +663,10 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     height: 52,
     borderRadius: radius.button,
-    borderWidth: 1,
+    borderWidth: borderWidth.hairline,
     borderColor: 'rgba(255,255,255,0.35)',
   },
-  previewSecondaryText: { color: '#FFFFFF', fontSize: 16, fontFamily: 'Inter_600SemiBold' },
+  previewSecondaryText: { ...textStyles.button, color: '#FFFFFF', flexShrink: 1 },
   previewPrimary: {
     flex: 1.4,
     flexDirection: 'row',
@@ -675,12 +675,12 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     height: 52,
     borderRadius: radius.button,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: darkColors.accent,
   },
   previewPrimaryText: {
-    color: darkColors.bgPrimary,
-    fontSize: 16,
-    fontFamily: 'Inter_600SemiBold',
+    color: darkColors.onAccent,
+    ...textStyles.button,
+    flexShrink: 1,
   },
   previewBusy: {
     flex: 1,
@@ -691,8 +691,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm + 2,
   },
   previewBusyTextWrap: { flexShrink: 1 },
-  previewBusyText: { color: '#FFFFFF', fontSize: 15, fontFamily: 'Inter_500Medium' },
-  previewBusyHint: { color: 'rgba(255,255,255,0.65)', fontSize: 13, marginTop: 2 },
+  previewBusyText: { ...textStyles.bodyMedium, color: '#FFFFFF' },
+  previewBusyHint: { ...textStyles.caption, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
   disabled: { opacity: 0.4 },
   dim: { position: 'absolute', backgroundColor: 'rgba(0,0,0,0.55)' },
   corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: '#FFFFFF' },
@@ -701,40 +701,36 @@ const styles = StyleSheet.create({
     left: 0,
     borderTopWidth: CORNER_W,
     borderLeftWidth: CORNER_W,
-    borderTopLeftRadius: 14,
+    borderTopLeftRadius: radius.lg,
   },
   cornerTR: {
     top: 0,
     right: 0,
     borderTopWidth: CORNER_W,
     borderRightWidth: CORNER_W,
-    borderTopRightRadius: 14,
+    borderTopRightRadius: radius.lg,
   },
   cornerBL: {
     bottom: 0,
     left: 0,
     borderBottomWidth: CORNER_W,
     borderLeftWidth: CORNER_W,
-    borderBottomLeftRadius: 14,
+    borderBottomLeftRadius: radius.lg,
   },
   cornerBR: {
     bottom: 0,
     right: 0,
     borderBottomWidth: CORNER_W,
     borderRightWidth: CORNER_W,
-    borderBottomRightRadius: 14,
+    borderBottomRightRadius: radius.lg,
   },
   scanLine: {
     position: 'absolute',
     left: 8,
     right: 8,
     height: 3,
-    borderRadius: 2,
-    backgroundColor: darkColors.moneyIn,
-    shadowColor: darkColors.moneyIn,
-    shadowOpacity: 0.9,
-    shadowRadius: 8,
-    elevation: 6,
+    borderRadius: radius.pill,
+    backgroundColor: darkColors.accent,
   },
   helperWrap: {
     position: 'absolute',
@@ -746,9 +742,8 @@ const styles = StyleSheet.create({
   },
   helperText: {
     color: '#FFFFFF',
-    fontSize: 14.5,
+    ...textStyles.bodyMedium,
     textAlign: 'center',
-    fontFamily: 'Inter_500Medium',
   },
   tipChip: {
     flexDirection: 'row',
@@ -759,7 +754,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: spacing.sm + 4,
   },
-  tipText: { color: '#FFFFFF', fontSize: 13 },
+  tipText: { ...textStyles.caption, color: '#FFFFFF' },
   topBar: {
     position: 'absolute',
     left: spacing.md,
@@ -773,12 +768,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginHorizontal: spacing.sm,
     color: '#FFFFFF',
-    fontSize: 16,
-    fontFamily: 'Inter_600SemiBold',
+    ...textStyles.bodyStrong,
   },
   roundButton: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: radius.full,
     backgroundColor: 'rgba(0,0,0,0.45)',
     alignItems: 'center',
@@ -789,14 +783,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 38,
+    height: 44,
     paddingHorizontal: spacing.sm + 4,
     borderRadius: radius.full,
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
-  flashButtonActive: { backgroundColor: '#FACC15' },
-  flashText: { color: '#FFFFFF', fontSize: 13.5, fontFamily: 'Inter_500Medium' },
-  flashTextActive: { color: darkColors.bgPrimary },
+  flashButtonActive: { backgroundColor: darkColors.accent },
+  flashText: { ...textStyles.label, color: '#FFFFFF' },
+  flashTextActive: { color: darkColors.onAccent },
   bottomBar: {
     position: 'absolute',
     left: 0,
@@ -808,11 +802,11 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
   },
   sideButton: { width: 64, alignItems: 'center', gap: 4 },
-  sideLabel: { color: '#FFFFFF', fontSize: 13, opacity: 0.85 },
+  sideLabel: { ...textStyles.label, color: '#FFFFFF', opacity: 0.85 },
   batchThumbWrap: {
     width: 40,
     height: 40,
-    borderRadius: 8,
+    borderRadius: radius.sm,
     borderWidth: 2,
     borderColor: '#FFFFFF',
     alignItems: 'center',
@@ -827,11 +821,11 @@ const styles = StyleSheet.create({
     height: 20,
     paddingHorizontal: 5,
     borderRadius: radius.full,
-    backgroundColor: darkColors.moneyIn,
+    backgroundColor: darkColors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  batchBadgeText: { color: '#FFFFFF', fontSize: 13, fontFamily: 'Inter_700Bold' },
+  batchBadgeText: { ...textStyles.label, color: darkColors.onAccent },
   shutter: {
     width: 74,
     height: 74,
@@ -853,30 +847,28 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: radius.full,
-    backgroundColor: darkColors.bgSurface,
+    backgroundColor: darkColors.bgSurfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  permissionTitle: { color: '#FFFFFF', fontSize: 18, fontFamily: 'Inter_600SemiBold' },
+  permissionTitle: { ...textStyles.sheetTitle, color: darkColors.textPrimary, textAlign: 'center' },
   permissionBody: {
     color: darkColors.textSecondary,
-    fontSize: 14.5,
+    ...textStyles.caption,
     textAlign: 'center',
-    lineHeight: 20,
   },
   permissionButton: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: darkColors.accent,
     borderRadius: radius.button,
     paddingVertical: spacing.sm + 6,
     paddingHorizontal: spacing.xl,
     marginTop: spacing.sm,
   },
   permissionButtonText: {
-    color: darkColors.bgPrimary,
-    fontSize: 16,
-    fontFamily: 'Inter_600SemiBold',
+    color: darkColors.onAccent,
+    ...textStyles.button,
   },
-  permissionLink: { color: darkColors.textSecondary, fontSize: 15, marginTop: spacing.xs },
+  permissionLink: { ...textStyles.button, color: darkColors.textSecondary, marginTop: spacing.xs },
   dialogOverlay: {
     position: 'absolute',
     top: 0,
@@ -892,45 +884,43 @@ const styles = StyleSheet.create({
     width: '84%',
     maxWidth: 400,
     backgroundColor: darkColors.bgElevated,
-    borderRadius: 18,
+    borderRadius: radius.sheet,
     padding: spacing.lg,
   },
   dialogIconWrap: {
-    width: 50,
-    height: 50,
+    width: 52,
+    height: 52,
     borderRadius: radius.full,
-    backgroundColor: darkColors.bgSurface,
+    backgroundColor: darkColors.bgSurfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.sm + 2,
   },
   dialogTitle: {
-    color: '#FFFFFF',
-    fontSize: 17,
-    fontFamily: 'Inter_600SemiBold',
+    color: darkColors.textPrimary,
+    ...textStyles.sheetTitle,
     marginBottom: spacing.xs,
   },
   dialogBody: {
     color: darkColors.textSecondary,
-    fontSize: 14.5,
-    lineHeight: 20,
+    ...textStyles.caption,
     marginBottom: spacing.lg,
   },
   dialogPrimary: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: darkColors.accent,
     borderRadius: radius.button,
     paddingVertical: spacing.sm + 5,
     alignItems: 'center',
     marginBottom: spacing.sm,
   },
-  dialogPrimaryText: { color: darkColors.bgPrimary, fontSize: 16, fontFamily: 'Inter_600SemiBold' },
+  dialogPrimaryText: { ...textStyles.button, color: darkColors.onAccent },
   dialogSpaced: { marginBottom: spacing.sm },
   dialogSecondary: {
-    borderWidth: 1,
+    borderWidth: borderWidth.hairline,
     borderColor: darkColors.border,
     borderRadius: radius.button,
     paddingVertical: spacing.sm + 5,
     alignItems: 'center',
   },
-  dialogSecondaryText: { color: '#FFFFFF', fontSize: 16, fontFamily: 'Inter_500Medium' },
+  dialogSecondaryText: { ...textStyles.button, color: '#FFFFFF' },
 });

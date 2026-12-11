@@ -9,7 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import { AUTO_CONFIG, AutoPhase } from '../lib/autoCapture';
-import { darkColors, fontFamily, radius, spacing } from '../theme';
+import { darkColors, radius, spacing, textStyles, maxFontScale } from '../theme';
 import { useT } from '../i18n';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -66,7 +66,7 @@ export function AutoCaptureChip({ phase }: { phase: AutoPhase }) {
       accessibilityLiveRegion="polite"
     >
       <View style={[styles.dot, warn && styles.dotWarn, go && styles.dotGo]} />
-      <Text style={styles.chipText}>{t(`logsheets.auto.${phase === 'capture' ? 'countdown' : ['probing', 'blurry', 'countdown'].includes(phase) ? phase : 'idle'}`)}</Text>
+      <Text maxFontSizeMultiplier={maxFontScale.label} style={styles.chipText}>{t(`logsheets.auto.${phase === 'capture' ? 'countdown' : ['probing', 'blurry', 'countdown'].includes(phase) ? phase : 'idle'}`)}</Text>
     </View>
   );
 }
@@ -82,7 +82,7 @@ export function AutoToggle({ on, onToggle }: { on: boolean; onToggle: () => void
       accessibilityState={{ checked: on }}
       accessibilityLabel={t('logsheets.auto.label')}
     >
-      <Text style={[styles.toggleText, on && styles.toggleTextOn]}>{t('logsheets.auto.short')}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.label} style={[styles.toggleText, on && styles.toggleTextOn]}>{t('logsheets.auto.short')}</Text>
     </Pressable>
   );
 }
@@ -110,8 +110,8 @@ const styles = StyleSheet.create({
   chipGo: { backgroundColor: 'rgba(20,83,45,0.8)' },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.7)' },
   dotWarn: { backgroundColor: darkColors.warning },
-  dotGo: { backgroundColor: darkColors.moneyIn },
-  chipText: { color: '#FFFFFF', fontSize: 13, fontFamily: fontFamily.bodyMedium },
+  dotGo: { backgroundColor: darkColors.accent },
+  chipText: { ...textStyles.label, color: '#FFFFFF' },
   toggle: {
     height: 38,
     justifyContent: 'center',
@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
-  toggleOn: { backgroundColor: '#FFFFFF' },
-  toggleText: { color: '#FFFFFF', fontSize: 13.5, fontFamily: fontFamily.bodySemiBold },
-  toggleTextOn: { color: darkColors.bgPrimary },
+  toggleOn: { backgroundColor: darkColors.accent },
+  toggleText: { ...textStyles.label, color: '#FFFFFF' },
+  toggleTextOn: { color: darkColors.onAccent },
 });

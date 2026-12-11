@@ -1,10 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
+import { useReducedMotion } from 'react-native-reanimated';
 import { CellFlag, formatLogDate, LogRow, METER_GROUPS, NumericLogField, parseLogDateInput, parseLogNumber } from '../lib/logSheet';
 import { isNumericBuiltIn, ResolvedColumn } from '../lib/logSheetColumns';
-import { fontFamily, radius, spacing, ThemeColors, useTheme } from '../theme';
+import { borderWidth, controlHeight, maxFontScale, radius, spacing, textStyles, ThemeColors, useTheme } from '../theme';
 import { Icon } from './icons';
+import { EntranceView } from './motion/EntranceView';
 import { useT } from '../i18n';
 
 /** Formats without rounding, only stripping float noise (0.1 + 0.2). */
@@ -134,6 +135,7 @@ function DateChip({
   onFocusInput,
   onCommit,
 }: Omit<FieldProps, 'label' | 'a11yLabel'> & { date: string | null; month: string | null; onCommit: (date: string | null) => void }) {
+  const t = useT();
   const ref = useRef<TextInput>(null);
   const focused = useRef(false);
   const display = date ? formatLogDate(date) : '';
@@ -145,7 +147,7 @@ function DateChip({
 
   return (
     <Pressable style={[styles.dateChip, flagStyle(styles, flag)]} onPress={() => ref.current?.focus()} accessible={false}>
-      <Icon name="edit" size={11} color={colors.textSecondary} />
+      <Icon name="calendar" size={16} color={colors.textSecondary} />
       <TextInput
         ref={ref}
         value={text}
@@ -169,7 +171,7 @@ function DateChip({
         placeholder="dd-mm-yy"
         placeholderTextColor={colors.textSecondary}
         selectTextOnFocus
-        accessibilityLabel="Date"
+        accessibilityLabel={t('logsheets.row.dateA11y')}
         style={styles.dateInput}
       />
     </Pressable>
@@ -244,6 +246,7 @@ function LogRowCardBase({
 }: LogRowCardProps) {
   const t = useT();
   const colors = useTheme();
+  const reduceMotion = useReducedMotion();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const remarksRef = useRef<TextInput>(null);
   const [remarksExpanded, setRemarksExpanded] = useState(false);
@@ -310,7 +313,7 @@ function LogRowCardBase({
       accessibilityLabel={remarksOpen ? remarksLabel : t('logsheets.row.addNote', { name: remarksLabel.toLowerCase() })}
       accessibilityState={{ expanded: remarksOpen }}
     >
-      <Icon name="edit" size={15} color={remarksOpen ? colors.textPrimary : colors.textSecondary} />
+      <Icon name="edit" size={16} color={remarksOpen ? colors.textPrimary : colors.textSecondary} />
       <Text style={[styles.remarksButtonText, remarksOpen && styles.remarksButtonTextOpen]}>{t('logsheets.row.note')}</Text>
     </Pressable>
   );
@@ -322,11 +325,7 @@ function LogRowCardBase({
   }
 
   return (
-    <Animated.View
-      entering={animate ? FadeInDown.duration(240) : undefined}
-      exiting={FadeOut.duration(160)}
-      style={styles.card}
-    >
+    <EntranceView enabled={animate && !reduceMotion} duration={240} translateY={-25} style={styles.card}>
       <View style={styles.cardHeader}>
         <DateChip date={row.date} month={month} flag={row.flags.date} onCommit={(d) => onDate(row.id, d)} {...shared} />
         {status && (
@@ -336,14 +335,14 @@ function LogRowCardBase({
           </View>
         )}
         <View style={styles.flex} />
-        <Pressable onPress={() => onDelete(row.id)} hitSlop={8} style={styles.iconButton} accessibilityLabel={t('logsheets.row.delete')}>
-          <Icon name="trash" size={15} color={colors.textSecondary} />
+        <Pressable onPress={() => onDelete(row.id)} style={styles.iconButton} accessibilityLabel={t('logsheets.row.delete')}>
+          <Icon name="trash" size={18} color={colors.textSecondary} />
         </Pressable>
       </View>
 
       {groups.map((g) => (
         <View key={`group-${g.index}`} style={styles.fieldRow}>
-          <Text style={styles.rowLabel}>{GROUP_LABELS[g.index]}</Text>
+          <Text maxFontSizeMultiplier={maxFontScale.label} style={styles.rowLabel}>{GROUP_LABELS[g.index]}</Text>
           {g.columns.map((c) => field(c, g.index))}
         </View>
       ))}
@@ -374,13 +373,13 @@ function LogRowCardBase({
           />
         </View>
       )}
-    </Animated.View>
+    </EntranceView>
   );
 }
 
 export const LogRowCard = memo(LogRowCardBase);
 
-const BOX_H = 44;
+const BOX_H = 52;
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
@@ -388,93 +387,85 @@ const createStyles = (colors: ThemeColors) =>
     card: {
       backgroundColor: colors.bgSurface,
       borderRadius: radius.card,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingHorizontal: spacing.sm + 2,
-      paddingVertical: spacing.sm,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.borderSoft,
+      padding: spacing.stackGap,
       marginBottom: spacing.sm,
-      gap: 6,
+      gap: spacing.sm,
     },
-    cardHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    cardHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
     dateChip: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 5,
-      backgroundColor: colors.bgElevated,
-      borderRadius: radius.full,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingLeft: spacing.sm,
-      paddingRight: spacing.xs,
-      height: 30,
+      gap: spacing.xs + 2,
+      borderRadius: radius.chip,
+      backgroundColor: colors.bgSurfaceAlt,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.bgSurfaceAlt,
+      paddingLeft: spacing.stackGap,
+      paddingRight: spacing.sm,
+      minHeight: controlHeight.buttonSmall,
     },
     dateInput: {
       minWidth: 70,
       color: colors.textPrimary,
-      fontSize: 14.5,
-      fontFamily: fontFamily.monoSemiBold,
-      fontVariant: ['tabular-nums'],
+      ...textStyles.numeric,
       paddingVertical: 0,
     },
-    status: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-    dot: { width: 7, height: 7, borderRadius: 4 },
-    statusText: { color: colors.textSecondary, fontSize: 13 },
+    status: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2 },
+    dot: { width: 8, height: 8, borderRadius: radius.pill },
+    statusText: { ...textStyles.meta, color: colors.textSecondary },
     iconButton: {
-      width: 30,
-      height: 30,
-      borderRadius: radius.full,
+      width: 44,
+      height: 44,
+      borderRadius: radius.pill,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.bgElevated,
     },
-    fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    rowLabel: { width: 44, color: colors.textSecondary, fontSize: 13, fontFamily: fontFamily.bodySemiBold },
+    fieldRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2 },
+    rowLabel: { ...textStyles.label, width: 64, color: colors.textSecondary },
     box: {
       flex: 1,
       minWidth: 0,
-      height: BOX_H,
-      borderRadius: radius.button,
-      borderWidth: 1,
+      minHeight: BOX_H,
+      borderRadius: radius.input,
+      borderWidth: borderWidth.hairline,
       borderColor: colors.border,
-      backgroundColor: colors.bgPrimary,
-      paddingHorizontal: 7,
+      backgroundColor: colors.bgSurface,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
       justifyContent: 'center',
     },
-    boxLabel: { color: colors.textSecondary, fontSize: 13, lineHeight: 14 },
+    boxLabel: { ...textStyles.meta, color: colors.textSecondary },
     boxInput: {
-      height: 24,
+      minHeight: 26,
+      textAlignVertical: 'center',
       padding: 0,
       color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: fontFamily.monoMedium,
-      fontVariant: ['tabular-nums'],
+      ...textStyles.numeric,
     },
     boxValue: {
       color: colors.textSecondary,
-      fontSize: 16,
-      lineHeight: 22,
-      fontFamily: fontFamily.monoMedium,
-      fontVariant: ['tabular-nums'],
+      ...textStyles.numeric,
     },
     boxCheck: { borderColor: colors.warning, backgroundColor: colors.warning + '1F' },
     boxFixed: { borderColor: colors.info + '99', backgroundColor: colors.info + '14' },
-    readOnly: { backgroundColor: colors.bgElevated, borderStyle: 'dashed' },
+    readOnly: { backgroundColor: colors.bgSurfaceAlt, borderColor: colors.bgSurfaceAlt },
     negative: { color: colors.moneyOut },
     remarksButton: {
-      width: 44,
-      height: BOX_H,
-      borderRadius: radius.button,
-      borderWidth: 1,
+      width: 52,
+      minHeight: BOX_H,
+      borderRadius: radius.input,
+      borderWidth: borderWidth.hairline,
       borderColor: colors.border,
-      borderStyle: 'dashed',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 1,
+      gap: 2,
     },
-    remarksButtonOpen: { borderStyle: 'solid', backgroundColor: colors.bgElevated },
-    remarksButtonText: { color: colors.textSecondary, fontSize: 13 },
+    remarksButtonOpen: { borderColor: colors.textPrimary, backgroundColor: colors.bgSurfaceAlt },
+    remarksButtonText: { ...textStyles.meta, color: colors.textSecondary },
     remarksButtonTextOpen: { color: colors.textPrimary },
     remarksBox: { flex: 0 },
-    remarksInput: { fontSize: 15, fontFamily: fontFamily.body },
-    textInput: { fontSize: 15, fontFamily: fontFamily.body },
+    remarksInput: { ...textStyles.input },
+    textInput: { ...textStyles.input },
   });

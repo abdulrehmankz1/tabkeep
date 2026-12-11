@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useT } from '../../i18n';
 import type { ShareInfo } from '../../lib/shareLink';
-import { fontFamily, spacing, ThemeColors, useTheme } from '../../theme';
+import { maxFontScale, spacing, textStyles, ThemeColors, useTheme } from '../../theme';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -52,7 +52,11 @@ export function ViewingBadge({ share, name, compact }: ViewingBadgeProps) {
     return (
       <View style={styles.row} accessible accessibilityRole="text" accessibilityLabel={label}>
         <PulseDot color={colors.moneyIn} />
-        <Text style={[textStyle.viewing, compact && textStyle.compact]} numberOfLines={compact ? 1 : 2}>
+        <Text
+          style={[textStyle.viewing, compact && textStyle.compact]}
+          numberOfLines={compact ? 1 : 2}
+          maxFontSizeMultiplier={compact ? maxFontScale.meta : maxFontScale.label}
+        >
           {label}
         </Text>
       </View>
@@ -62,7 +66,7 @@ export function ViewingBadge({ share, name, compact }: ViewingBadgeProps) {
   const label = t('people.live.seen', { when: relativeTime(t, share.lastViewedAt as number) });
   return (
     <View style={styles.row} accessible accessibilityRole="text" accessibilityLabel={label}>
-      <Text style={[textStyle.seen, compact && textStyle.compact]} numberOfLines={1}>
+      <Text style={[textStyle.seen, compact && textStyle.compact]} numberOfLines={1} maxFontSizeMultiplier={maxFontScale.meta}>
         {label}
       </Text>
     </View>
@@ -76,7 +80,7 @@ const styles = StyleSheet.create({
 
 const createText = (colors: ThemeColors) =>
   StyleSheet.create({
-    viewing: { color: colors.moneyIn, fontSize: 13, lineHeight: 18, fontFamily: fontFamily.bodySemiBold, flexShrink: 1 },
-    seen: { color: colors.textTertiary, fontSize: 12, lineHeight: 16, fontFamily: fontFamily.body, flexShrink: 1 },
-    compact: { fontSize: 12, lineHeight: 16 },
+    viewing: { ...textStyles.label, color: colors.textPrimary, flexShrink: 1 },
+    seen: { ...textStyles.meta, color: colors.textTertiary, flexShrink: 1 },
+    compact: { ...textStyles.meta },
   });

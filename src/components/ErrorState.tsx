@@ -1,84 +1,84 @@
-import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { borderWidth, radius, spacing, textStyles, ThemeColors, useTheme } from '../theme';
-import { Icon } from './icons';
+import { StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
 import { useT } from '../i18n';
+import { maxFontScale, radius, spacing, textStyles, useTheme } from '../theme';
+import { Icon } from './icons';
+import { EntranceView } from './motion/EntranceView';
+import { useSystemReduceMotion } from './motion/useSystemReduceMotion';
+import { ActionButton } from './ui/ActionButton';
 
-interface ErrorStateProps {
+export interface ErrorStateProps {
   title?: string;
   body: string;
   onRetry: () => void;
+  style?: StyleProp<ViewStyle>;
 }
 
-export function ErrorState({ title, body, onRetry }: ErrorStateProps) {
+export function ErrorState({ title, body, onRetry, style }: ErrorStateProps) {
   const t = useT();
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-
+  const reduceMotion = useSystemReduceMotion();
   return (
-    <View style={styles.wrap}>
-      <View style={styles.iconCircle}>
-        <Icon name="warntri" size={26} color={colors.moneyOut} strokeWidth={1.6} />
-      </View>
-      <Text style={styles.title}>{title ?? t('common.somethingWrong')}</Text>
-      <Text style={styles.body}>{body}</Text>
-      <Pressable
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
-        onPress={onRetry}
+    <EntranceView
+      enabled={!reduceMotion}
+      duration={250}
+      translateY={8}
+      style={[
+        styles.wrap,
+        { backgroundColor: colors.bgSurface, borderColor: colors.borderSoft },
+        style,
+      ]}
+      accessibilityRole="alert"
+    >
+      <EntranceView
+        enabled={!reduceMotion}
+        duration={250}
+        scale={0.9}
+        style={[styles.badge, { backgroundColor: colors.moneyOutSoft }]}
       >
-        <Text style={styles.retryText}>{t('common.retry')}</Text>
-      </Pressable>
-    </View>
+        <Icon name="warntri" size={26} color={colors.moneyOut} />
+      </EntranceView>
+      <Text
+        style={[styles.title, { color: colors.textPrimary }]}
+        maxFontSizeMultiplier={maxFontScale.sheetTitle}
+      >
+        {title ?? t('common.somethingWrong')}
+      </Text>
+      <Text
+        style={[styles.body, { color: colors.textSecondary }]}
+        maxFontSizeMultiplier={maxFontScale.body}
+      >
+        {body}
+      </Text>
+      <ActionButton
+        label={t('common.retry')}
+        onPress={onRetry}
+        variant="secondary"
+        style={styles.retry}
+      />
+    </EntranceView>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    wrap: {
-      alignItems: 'center',
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.xxl + spacing.lg,
-      gap: spacing.sm + 4,
-    },
-    iconCircle: {
-      width: 64,
-      height: 64,
-      borderRadius: radius.lg,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: spacing.xs,
-      backgroundColor: colors.moneyOutSoft,
-    },
-    title: {
-      ...textStyles.title,
-      color: colors.textPrimary,
-      textAlign: 'center',
-    },
-    body: {
-      ...textStyles.body,
-      fontSize: 15,
-      lineHeight: 20,
-      color: colors.textSecondary,
-      textAlign: 'center',
-    },
-    pressed: {
-      transform: [{ translateY: 2 }],
-      boxShadow: 'none',
-    },
-    retry: {
-      minHeight: 48,
-      justifyContent: 'center',
-      backgroundColor: colors.bgSurface,
-      borderWidth: borderWidth.hairline,
-      borderColor: colors.border,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.lg,
-      marginTop: spacing.sm,
-      boxShadow: `0 2px 0 ${colors.keyEdge}`,
-    },
-    retryText: {
-      ...textStyles.button,
-      color: colors.textPrimary,
-    },
-  });
+const styles = StyleSheet.create({
+  wrap: {
+    alignItems: 'center',
+    marginHorizontal: spacing.md,
+    marginTop: spacing.xl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.lg,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    gap: spacing.sm,
+  },
+  badge: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { ...textStyles.sheetTitle, marginTop: spacing.sm, textAlign: 'center' },
+  body: { ...textStyles.body, textAlign: 'center' },
+  retry: { marginTop: spacing.md, alignSelf: 'stretch' },
+});

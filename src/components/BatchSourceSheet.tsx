@@ -6,7 +6,7 @@ import { safePush } from '../lib/navGuard';
 import { canChangeCombine } from '../lib/batchQueue';
 import { pickBatchFromGallery, useBatchScanStore } from '../store/useBatchScanStore';
 import { useDialogStore } from '../store/useDialogStore';
-import { fontFamily, radius, spacing, ThemeColors, useTheme } from '../theme';
+import { borderWidth, controlHeight, maxFontScale, radius, spacing, textStyles, ThemeColors, useTheme } from '../theme';
 import { Icon, IconName } from './icons';
 import { useT } from '../i18n';
 
@@ -33,7 +33,7 @@ export function BatchSourceSheet({ visible, onClose, onGallery, onCamera }: Batc
         <Text style={styles.optionTitle}>{title}</Text>
         <Text style={styles.optionText}>{body}</Text>
       </View>
-      <Icon name="chevronright" size={16} color={colors.textSecondary} />
+      <Icon name="chevronright" size={18} color={colors.textSecondary} />
     </Pressable>
   );
 
@@ -42,7 +42,7 @@ export function BatchSourceSheet({ visible, onClose, onGallery, onCamera }: Batc
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
         <View style={styles.handle} />
-        <Text style={styles.title}>{t('logsheets.scanMany')}</Text>
+        <Text maxFontSizeMultiplier={maxFontScale.sheetTitle} style={styles.title} accessibilityRole="header">{t('logsheets.scanMany')}</Text>
         <Text style={styles.subtitle}>
           {t('logsheets.source.subtitle', { mode: combine ? t('logsheets.source.modeCombine') : t('logsheets.source.modeSeparate') })}
         </Text>
@@ -139,56 +139,56 @@ export function useBatchSource(openQueue: boolean) {
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
+    backdrop: { flex: 1, backgroundColor: colors.overlay },
     sheet: {
-      backgroundColor: colors.bgElevated,
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
-      paddingHorizontal: spacing.md,
+      backgroundColor: colors.bgPrimary,
+      borderTopLeftRadius: radius.sheet,
+      borderTopRightRadius: radius.sheet,
+      paddingHorizontal: spacing.screen,
       paddingTop: spacing.sm,
       gap: spacing.sm,
     },
     handle: {
       alignSelf: 'center',
-      width: 36,
+      width: 40,
       height: 4,
-      borderRadius: 2,
+      borderRadius: radius.pill,
       backgroundColor: colors.border,
       marginBottom: spacing.sm,
     },
-    title: { color: colors.textPrimary, fontSize: 19, fontFamily: fontFamily.headingSemiBold },
-    subtitle: { color: colors.textSecondary, fontSize: 14, lineHeight: 19, marginBottom: spacing.xs },
+    title: { ...textStyles.sheetTitle, color: colors.textPrimary },
+    subtitle: { ...textStyles.caption, color: colors.textSecondary, marginBottom: spacing.sm },
     option: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm + 4,
+      gap: spacing.stackGap,
+      minHeight: 72,
       backgroundColor: colors.bgSurface,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.rule,
-      padding: spacing.sm + 6,
+      borderRadius: radius.card,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.stackGap,
     },
     pressed: { opacity: 0.7 },
     toggle: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm + 4,
-      backgroundColor: colors.bgSurface,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.rule,
-      paddingHorizontal: spacing.sm + 6,
+      gap: spacing.stackGap,
+      minHeight: controlHeight.rowWithMeta,
+      borderRadius: radius.input,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.border,
+      paddingHorizontal: spacing.md,
       paddingVertical: spacing.sm + 2,
     },
     optionIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: radius.full,
-      backgroundColor: colors.bgElevated,
+      width: 44,
+      height: 44,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurfaceAlt,
       alignItems: 'center',
       justifyContent: 'center',
     },
     optionBody: { flex: 1, gap: 2 },
-    optionTitle: { color: colors.textPrimary, fontSize: 16, fontFamily: fontFamily.bodySemiBold },
-    optionText: { color: colors.textSecondary, fontSize: 13.5 },
+    optionTitle: { ...textStyles.bodyStrong, color: colors.textPrimary },
+    optionText: { ...textStyles.caption, color: colors.textSecondary },
   });

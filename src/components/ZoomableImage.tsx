@@ -12,8 +12,6 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
-  FadeIn,
-  FadeOut,
   useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
@@ -33,8 +31,10 @@ import {
   MIN_ZOOM,
   zoomAround,
 } from '../lib/zoomMath';
-import { radius, spacing } from '../theme';
+import { radius, spacing, textStyles, maxFontScale } from '../theme';
 import { useT } from '../i18n';
+import { EnterView } from './motion/EnterView';
+import { useSystemReduceMotion } from './motion/useSystemReduceMotion';
 
 interface ZoomableImageProps {
   uri: string;
@@ -61,6 +61,7 @@ export function ZoomableImage({
   accessibilityLabel,
 }: ZoomableImageProps) {
   const t = useT();
+  const reduceMotion = useSystemReduceMotion();
   const [hintVisible, setHintVisible] = useState(showHint);
   const [zoomLabel, setZoomLabel] = useState<number | null>(null);
   const [shownUri, setShownUri] = useState(uri);
@@ -228,17 +229,12 @@ export function ZoomableImage({
         </View>
       </GestureDetector>
       {hintVisible && !disabled && (
-        <Animated.View
-          entering={FadeIn.duration(200)}
-          exiting={FadeOut.duration(200)}
-          style={styles.hint}
-          pointerEvents="none"
-        >
-          <Text style={styles.hintText}>{t('logsheets.zoom.hint')}</Text>
-        </Animated.View>
+        <EnterView enabled={!reduceMotion} duration={200} style={styles.hint} pointerEvents="none">
+          <Text maxFontSizeMultiplier={maxFontScale.label} style={styles.hintText}>{t('logsheets.zoom.hint')}</Text>
+        </EnterView>
       )}
       {zoomLabel !== null && !disabled && (
-        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(160)} style={styles.pill}>
+        <EnterView enabled={!reduceMotion} duration={160} style={styles.pill}>
           <Pressable
             onPress={reset}
             hitSlop={8}
@@ -246,11 +242,11 @@ export function ZoomableImage({
             accessibilityLabel={t('logsheets.zoom.resetLabel', { zoom: zoomLabel.toFixed(1) })}
             style={styles.pillInner}
           >
-            <Text style={styles.pillText}>{zoomLabel.toFixed(1)}x</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.label} style={styles.pillText}>{zoomLabel.toFixed(1)}x</Text>
             <View style={styles.pillDivider} />
-            <Text style={styles.pillText}>{t('logsheets.zoom.reset')}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.label} style={styles.pillText}>{t('logsheets.zoom.reset')}</Text>
           </Pressable>
-        </Animated.View>
+        </EnterView>
       )}
     </GestureHandlerRootView>
   );
@@ -269,7 +265,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: 'rgba(0,0,0,0.6)',
   },
-  hintText: { color: '#FFFFFF', fontSize: 13.5, fontFamily: 'Inter_500Medium' },
+  hintText: { ...textStyles.label, color: '#FFFFFF' },
   pill: { position: 'absolute', top: spacing.sm, right: spacing.sm },
   pillInner: {
     flexDirection: 'row',
@@ -280,6 +276,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: 'rgba(0,0,0,0.6)',
   },
-  pillText: { color: '#FFFFFF', fontSize: 13.5, fontFamily: 'Inter_600SemiBold' },
+  pillText: { ...textStyles.label, color: '#FFFFFF' },
   pillDivider: { width: 1, height: 12, backgroundColor: 'rgba(255,255,255,0.35)' },
 });
