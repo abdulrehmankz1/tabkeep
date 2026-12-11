@@ -1,11 +1,9 @@
 export default {
   'nav.home': 'Home',
-  'nav.people': 'Log',
+  'nav.people': 'People',
   'nav.reports': 'Reports',
   'nav.account': 'Account',
-  'nav.addExpense': 'Kharch shamil karein',
-  'nav.manual.title': 'Haath se likhein',
-  'nav.manual.desc': 'Kharch ki tafseel khud likhein',
+  'nav.addExpense': 'Kharch add karein',
   'nav.scan.title': 'Raseed scan karein',
-  'nav.scan.desc': 'Camera ya gallery se khud-ba-khud bharein',
+  'nav.scan.desc': 'Photo se details khud bhar jayengi',
 } as Record<string, string>;

@@ -1,7 +1,7 @@
 import { Model, Q } from '@nozbe/watermelondb';
 import { MockExpense } from '../../data/mockExpenses';
 import { isExpiredInBin } from '../../lib/bin';
-import { resolveCategory } from '../../lib/categories';
+import { DEFAULT_CATEGORIES, resolveCategory } from '../../lib/categories';
 import { dateGroupFor, isoDateFor, formatDisplayTime } from '../../lib/dateGroup';
 import { database } from '../index';
 import Expense from '../models/Expense';
@@ -33,7 +33,7 @@ function assertPaisas(amount: number) {
 }
 
 function toMockExpense(record: Expense): MockExpense {
-  const meta = resolveCategory(record.category, [], false);
+  const meta = resolveCategory(record.category, DEFAULT_CATEGORIES, false);
   return {
     id: record.id,
     note: record.note ?? record.category,

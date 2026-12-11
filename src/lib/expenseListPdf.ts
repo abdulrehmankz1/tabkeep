@@ -4,6 +4,7 @@ import { groupCategoryTotals } from './categories';
 import { formatAmount } from './money';
 import { escapeHtml } from './personStatementPdf';
 import { sharePdfFromHtml } from './shareFile';
+import { lightColors as C } from '../theme/colors';
 
 export interface ExpenseListItem {
   id?: string;
@@ -52,34 +53,33 @@ const STYLES = `
 @page { size: A4 portrait; margin: 18mm 16mm 20mm 16mm; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #1a1a22; font-size: 12px; line-height: 1.45; }
-.header { display: table; width: 100%; border-bottom: 2px solid #5b4bd8; padding-bottom: 10px; margin-bottom: 18px; }
+body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: ${C.textPrimary}; font-size: 12px; line-height: 1.45; }
+.header { display: table; width: 100%; border-bottom: 1px solid ${C.border}; padding-bottom: 10px; margin-bottom: 18px; }
 .header .brand, .header .meta { display: table-cell; vertical-align: bottom; }
-.brand-name { font-size: 22px; font-weight: 800; color: #5b4bd8; }
-.doc-title { font-size: 12px; text-transform: uppercase; letter-spacing: 1.4px; color: #6b6b7b; margin-top: 2px; }
-.meta { text-align: right; color: #6b6b7b; font-size: 12px; }
-.meta strong { color: #1a1a22; }
-.summary { width: 100%; border: 1px solid #e6e6ee; border-radius: 6px; border-collapse: separate; border-spacing: 0; margin-bottom: 18px; background: #f8f8fc; }
-.summary td { padding: 12px 14px; width: 50%; vertical-align: top; border-right: 1px solid #e6e6ee; }
+.brand-name { font-size: 22px; font-weight: 700; color: ${C.textPrimary}; letter-spacing: -0.3px; }
+.doc-title { font-size: 12px; font-weight: 500; color: ${C.textSecondary}; margin-top: 2px; }
+.meta { text-align: right; color: ${C.textSecondary}; font-size: 12px; }
+.meta strong { color: ${C.textPrimary}; }
+.summary { width: 100%; border: 1px solid ${C.borderSoft}; border-radius: 16px; border-collapse: separate; border-spacing: 0; margin-bottom: 18px; background: ${C.bgPrimary}; }
+.summary td { padding: 12px 14px; width: 50%; vertical-align: top; border-right: 1px solid ${C.borderSoft}; }
 .summary td:last-child { border-right: none; }
-.label { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #6b6b7b; }
-.value { font-size: 16px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
-h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #6b6b7b; margin: 0 0 6px 0; }
+.label { font-size: 12px; font-weight: 500; color: ${C.textSecondary}; }
+.value { font-size: 20px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+h2 { font-size: 14px; font-weight: 600; color: ${C.textPrimary}; margin: 0 0 6px 0; }
 table.ledger { width: 100%; border-collapse: collapse; table-layout: fixed; }
 table.ledger thead { display: table-header-group; }
 table.ledger tr { page-break-inside: avoid; break-inside: avoid; }
-table.ledger th { background: #5b4bd8; color: #ffffff; font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; font-weight: 600; padding: 8px; text-align: left; }
-table.ledger td { padding: 7px 8px; border-bottom: 1px solid #e6e6ee; vertical-align: top; word-wrap: break-word; overflow-wrap: anywhere; }
-table.ledger tbody tr:nth-child(even) td { background: #f6f6fb; }
+table.ledger th { background: ${C.bgPrimary}; color: ${C.textSecondary}; font-size: 12px; font-weight: 600; padding: 8px; text-align: left; border-bottom: 1px solid ${C.border}; }
+table.ledger td { padding: 7px 8px; border-bottom: 1px solid ${C.borderSoft}; vertical-align: top; word-wrap: break-word; overflow-wrap: anywhere; }
 .cats { margin-bottom: 20px; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .col-date { width: 16%; }
 .col-cat { width: 22%; }
 .col-amt { width: 20%; }
 .col-pct { width: 14%; }
-.empty { text-align: center; color: #6b6b7b; padding: 28px 8px !important; }
-.notice { margin-top: 10px; color: #6b6b7b; font-size: 12px; }
-.footer { margin-top: 22px; padding-top: 8px; border-top: 1px solid #e6e6ee; color: #8a8a99; font-size: 12px; text-align: center; page-break-inside: avoid; }
+.empty { text-align: center; color: ${C.textSecondary}; padding: 28px 8px !important; }
+.notice { margin-top: 10px; color: ${C.textSecondary}; font-size: 12px; }
+.footer { margin-top: 22px; padding-top: 8px; border-top: 1px solid ${C.borderSoft}; color: ${C.textTertiary}; font-size: 12px; text-align: center; page-break-inside: avoid; }
 `;
 
 export function buildExpenseListHtml(
@@ -124,7 +124,7 @@ ${
 <table class="ledger"><thead><tr><th class="col-date">Date</th><th class="col-cat">Category</th><th>Note</th><th class="num col-amt">Amount</th></tr></thead><tbody>${
     rows || '<tr><td class="empty" colspan="4">No expenses</td></tr>'
   }</tbody></table>
-${hidden > 0 ? `<div class="notice">Showing the latest ${shown.length} of ${live.length} entries. Totals include all entries.</div>` : ''}
+${hidden > 0 ? `<div class="notice">Latest ${shown.length} of ${live.length} entries shown. Totals count every entry.</div>` : ''}
 <div class="footer">Generated by TabKeep</div>
 </body></html>`;
 }

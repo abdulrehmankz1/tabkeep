@@ -5,6 +5,7 @@ import { showActionError } from '../lib/saveError';
 import { useCategoriesStore } from './useCategoriesStore';
 import { useDialogStore } from './useDialogStore';
 import { useExpensesStore } from './useExpensesStore';
+import { showUndo } from './useSnackbarStore';
 
 interface CategoryInput {
   name: string;
@@ -36,8 +37,13 @@ export function confirmDeleteCategory(category: CustomCategory, onDeleted?: () =
     destructive: true,
     onConfirm: () => {
       try {
+        const index = useCategoriesStore.getState().customs.findIndex((c) => c.id === category.id);
+        const snapshot = { ...category };
         useCategoriesStore.getState().deleteCategory(category.id);
         onDeleted?.();
+        showUndo(t('snackbar.categoryDeleted'), () =>
+          useCategoriesStore.getState().restoreCategory(snapshot, index),
+        );
       } catch (error) {
         showActionError(t('categories.delete.error'), error);
       }

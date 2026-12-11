@@ -3,6 +3,7 @@ import { calculateBalance } from './balance';
 import { formatAmount } from './money';
 import { formatPdfDate } from './pdfDate';
 import { sharePdfFromHtml } from './shareFile';
+import { lightColors as C } from '../theme/colors';
 
 export const MAX_STATEMENT_ROWS = 5000;
 
@@ -34,42 +35,41 @@ const STYLES = `
 @page { size: A4 portrait; margin: 18mm 16mm 20mm 16mm; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #1a1a22; font-size: 12px; line-height: 1.45; }
-.header { display: table; width: 100%; border-bottom: 2px solid #5b4bd8; padding-bottom: 10px; margin-bottom: 18px; }
+body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: ${C.textPrimary}; font-size: 12px; line-height: 1.45; }
+.header { display: table; width: 100%; border-bottom: 1px solid ${C.border}; padding-bottom: 10px; margin-bottom: 18px; }
 .header .brand, .header .meta { display: table-cell; vertical-align: bottom; }
-.brand-name { font-size: 22px; font-weight: 800; color: #5b4bd8; letter-spacing: 0.3px; }
-.doc-title { font-size: 12px; text-transform: uppercase; letter-spacing: 1.4px; color: #6b6b7b; margin-top: 2px; }
-.meta { text-align: right; color: #6b6b7b; font-size: 12px; }
-.meta strong { color: #1a1a22; }
+.brand-name { font-size: 22px; font-weight: 700; color: ${C.textPrimary}; letter-spacing: -0.3px; }
+.doc-title { font-size: 12px; font-weight: 500; color: ${C.textSecondary}; margin-top: 2px; }
+.meta { text-align: right; color: ${C.textSecondary}; font-size: 12px; }
+.meta strong { color: ${C.textPrimary}; }
 .person { margin-bottom: 16px; }
-.person-name { font-size: 18px; font-weight: 700; word-wrap: break-word; overflow-wrap: anywhere; }
-.person-sub { color: #6b6b7b; font-size: 12px; margin-top: 2px; }
-.summary { width: 100%; border: 1px solid #e6e6ee; border-radius: 6px; border-collapse: separate; border-spacing: 0; margin-bottom: 20px; background: #f8f8fc; }
-.summary td { padding: 12px 14px; width: 33.33%; vertical-align: top; border-right: 1px solid #e6e6ee; }
+.person-name { font-size: 20px; font-weight: 700; word-wrap: break-word; overflow-wrap: anywhere; }
+.person-sub { color: ${C.textSecondary}; font-size: 12px; margin-top: 2px; }
+.summary { width: 100%; border: 1px solid ${C.borderSoft}; border-radius: 16px; border-collapse: separate; border-spacing: 0; margin-bottom: 20px; background: ${C.bgPrimary}; }
+.summary td { padding: 12px 14px; width: 33.33%; vertical-align: top; border-right: 1px solid ${C.borderSoft}; }
 .summary td:last-child { border-right: none; }
-.label { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #6b6b7b; }
-.value { font-size: 15px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
-.positive { color: #1b7f4b; }
-.negative { color: #c23b3b; }
-.settled { color: #1a1a22; }
+.label { font-size: 12px; font-weight: 500; color: ${C.textSecondary}; }
+.value { font-size: 18px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.positive { color: ${C.moneyIn}; }
+.negative { color: ${C.moneyOut}; }
+.settled { color: ${C.textPrimary}; }
 .balance-line { margin-top: 2px; font-size: 12px; font-weight: 600; }
 table.ledger { width: 100%; border-collapse: collapse; table-layout: fixed; }
 table.ledger thead { display: table-header-group; }
 table.ledger tfoot { display: table-footer-group; }
 table.ledger tr { page-break-inside: avoid; break-inside: avoid; }
-table.ledger th { background: #5b4bd8; color: #ffffff; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; font-weight: 600; padding: 8px 6px; text-align: left; }
-table.ledger td { padding: 7px 6px; border-bottom: 1px solid #e6e6ee; vertical-align: top; word-wrap: break-word; overflow-wrap: anywhere; }
-table.ledger tbody tr:nth-child(even) td { background: #f6f6fb; }
+table.ledger th { background: ${C.bgPrimary}; color: ${C.textSecondary}; font-size: 12px; font-weight: 600; padding: 8px 6px; text-align: left; border-bottom: 1px solid ${C.border}; }
+table.ledger td { padding: 7px 6px; border-bottom: 1px solid ${C.borderSoft}; vertical-align: top; word-wrap: break-word; overflow-wrap: anywhere; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.gave { color: #c23b3b; }
-.received { color: #1b7f4b; }
+.gave { color: ${C.moneyOut}; }
+.received { color: ${C.moneyIn}; }
 .col-date { width: 13%; }
 .col-time { width: 11%; }
 .col-details { width: 21%; }
 .col-gave, .col-received, .col-balance { width: 18.33%; }
-.empty { text-align: center; color: #6b6b7b; padding: 28px 8px !important; }
-.footer { margin-top: 22px; padding-top: 8px; border-top: 1px solid #e6e6ee; color: #8a8a99; font-size: 12px; text-align: center; page-break-inside: avoid; }
-.notice { margin-top: 10px; color: #6b6b7b; font-size: 12px; }
+.empty { text-align: center; color: ${C.textSecondary}; padding: 28px 8px !important; }
+.footer { margin-top: 22px; padding-top: 8px; border-top: 1px solid ${C.borderSoft}; color: ${C.textTertiary}; font-size: 12px; text-align: center; page-break-inside: avoid; }
+.notice { margin-top: 10px; color: ${C.textSecondary}; font-size: 12px; }
 `;
 
 function balanceClass(balance: number): string {
@@ -115,7 +115,10 @@ export function buildStatementHtml(person: MockPerson, opts: StatementOptions): 
   else if (net < 0) netLine = `You owe ${fmt(Math.abs(net))}`;
   else netLine = 'Settled';
 
-  const body = rows.length > 0 ? rows.join('\n') : `<tr><td colspan="6" class="empty">No entries yet</td></tr>`;
+  const body =
+    rows.length > 0
+      ? rows.join('\n')
+      : `<tr><td colspan="6" class="empty">No entries yet</td></tr>`;
   const phone = person.phone && person.phone.trim() ? escapeHtml(person.phone.trim()) : '';
   const name = escapeHtml(person.name);
 
@@ -124,14 +127,14 @@ export function buildStatementHtml(person: MockPerson, opts: StatementOptions): 
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>TabKeep Account Statement</title>
+<title>TabKeep account statement</title>
 <style>${STYLES}</style>
 </head>
 <body>
 <div class="header">
 <div class="brand">
 <div class="brand-name">TabKeep</div>
-<div class="doc-title">Account Statement</div>
+<div class="doc-title">Account statement</div>
 </div>
 <div class="meta">Generated on <strong>${escapeHtml(opts.generatedOn)}</strong></div>
 </div>
@@ -161,14 +164,18 @@ export function buildStatementHtml(person: MockPerson, opts: StatementOptions): 
 ${body}
 </tbody>
 </table>
-${hidden > 0 ? `<div class="notice">Showing the latest ${rows.length} of ${allRows.length} entries. Totals and balances include all entries.</div>` : ''}
+${hidden > 0 ? `<div class="notice">Latest ${rows.length} of ${allRows.length} entries shown. Totals and balances count every entry.</div>` : ''}
 <div class="footer">Generated by TabKeep</div>
 </body>
 </html>`;
 }
 
 export async function sharePersonStatementPdf(person: MockPerson): Promise<void> {
-  const generatedOn = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const generatedOn = new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
   const html = buildStatementHtml(person, { generatedOn });
   await sharePdfFromHtml(html, `${person.name}-statement`, `Statement for ${person.name}`);
 }

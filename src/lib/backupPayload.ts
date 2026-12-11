@@ -15,6 +15,7 @@ export interface BackupPayload {
   people: RawPersonRecord[];
   logSheets?: RawLogSheetRecord[]; // added in v2; v1 backups omit it
   customCategories?: CustomCategory[];
+  categoriesSeeded?: boolean;
   settings: { currencyCode: string; themePreference: ThemePreference };
 }
 

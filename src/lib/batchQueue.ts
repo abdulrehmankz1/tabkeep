@@ -145,6 +145,13 @@ export function removeItem(q: BatchQueue, id: string): BatchQueue {
   return { ...q, items: q.items.filter((i) => i.id !== id || i.status === 'reading') };
 }
 
+export function restoreItem(q: BatchQueue, item: BatchItem, index: number): BatchQueue {
+  if (q.items.some((i) => i.id === item.id)) return q;
+  const items = [...q.items];
+  items.splice(Math.max(0, Math.min(index, items.length)), 0, item);
+  return { ...q, items };
+}
+
 export const pauseQueue = (q: BatchQueue): BatchQueue => ({ ...q, paused: true, pauseReason: undefined });
 
 export const resumeQueue = (q: BatchQueue): BatchQueue => ({ ...q, paused: false, pauseReason: undefined, transientStreak: 0 });

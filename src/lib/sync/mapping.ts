@@ -35,10 +35,16 @@ function toRow(table: SyncedTable, raw: DirtyRaw): DirtyRaw {
   const row: DirtyRaw = { id: raw.id };
   for (const col of COLUMNS[table]) {
     const value = raw[col.name];
-    if (value === undefined || value === null) {
-      row[col.name] = col.required ? (col.integer ? 0 : col.name === 'category' ? 'other' : '') : null;
+    const int = col.integer && value !== undefined && value !== null ? Math.round(Number(value)) : null;
+    const missing =
+      value === undefined ||
+      value === null ||
+      (col.integer && !Number.isFinite(int)) ||
+      (col.name === 'deleted_at' && (int as number) <= 0);
+    if (missing) {
+      row[col.name] = col.required ? (col.integer ? 0 : col.name === 'category' ? 'Other' : '') : null;
     } else {
-      row[col.name] = col.integer ? Math.round(Number(value)) : value;
+      row[col.name] = col.integer ? int : value;
     }
   }
   return row;

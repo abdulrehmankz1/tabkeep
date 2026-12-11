@@ -1,12 +1,13 @@
 import { type Language, t, translate } from '../i18n';
 import type { IconName } from '../components/icons';
-import { CATEGORY_META, CATEGORY_META_LIGHT } from './categoryMeta';
+import { CATEGORY_META } from './categoryMeta';
 
 export interface CustomCategory {
   id: string;
   name: string;
   icon: IconName;
   color: string;
+  builtin?: string;
 }
 
 export interface ResolvedCategory {
@@ -21,7 +22,16 @@ export interface ResolvedCategory {
 export const BUILT_IN_CATEGORY_NAMES = ['Food', 'Rent', 'Bills', 'Transport', 'Other'] as const;
 export const RESERVED_CATEGORY_NAMES = ['All'] as const;
 export const CATEGORY_NAME_MAX = 20;
-export const MAX_CUSTOM_CATEGORIES = 40;
+export const MAX_CUSTOM_CATEGORIES = 45;
+export const CATEGORY_DEFAULTS_VERSION = 3;
+
+export const DEFAULT_CATEGORIES: CustomCategory[] = BUILT_IN_CATEGORY_NAMES.map((name) => ({
+  id: `default_${name.toLowerCase()}`,
+  name,
+  icon: CATEGORY_META[name].icon,
+  color: CATEGORY_META[name].color,
+  builtin: name,
+}));
 
 export const CATEGORY_ICONS: IconName[] = [
   'cart',
@@ -29,9 +39,11 @@ export const CATEGORY_ICONS: IconName[] = [
   'utensils',
   'coffee',
   'car',
+  'truck',
   'fuel',
   'plane',
   'home',
+  'building',
   'zap',
   'wifi',
   'phone',
@@ -51,22 +63,22 @@ export const CATEGORY_ICONS: IconName[] = [
 ];
 
 export const CATEGORY_PALETTE: { dark: string; light: string }[] = [
-  { dark: '#F2726F', light: '#C4372F' },
-  { dark: '#F08A4B', light: '#C2410C' },
-  { dark: '#D9B92E', light: '#8A7A00' },
-  { dark: '#8CC63F', light: '#4D7C0F' },
-  { dark: '#4CC38A', light: '#15803D' },
-  { dark: '#35B8D0', light: '#0E7490' },
-  { dark: '#6BA6FF', light: '#1D5FD1' },
-  { dark: '#8E8CF5', light: '#4F46E5' },
-  { dark: '#C084FC', light: '#9333EA' },
-  { dark: '#F27DB5', light: '#BE2D7C' },
-  { dark: '#C9956B', light: '#8A5A2B' },
-  { dark: '#9AA7B8', light: '#526072' },
+  { dark: '#8FB3E0', light: '#2F5D8A' },
+  { dark: '#A9B0A8', light: '#5E655F' },
+  { dark: '#E3B35E', light: '#9A6212' },
+  { dark: '#69CDB7', light: '#1F7A6B' },
+  { dark: '#C79BDA', light: '#7A4E8C' },
+  { dark: '#EE97AE', light: '#A8445F' },
+  { dark: '#EDA27A', light: '#B5532A' },
+  { dark: '#BFCB6C', light: '#6B7A1E' },
+  { dark: '#E58F8A', light: '#A5372F' },
+  { dark: '#9DD08A', light: '#3F7A2E' },
+  { dark: '#7FC4D6', light: '#1F6F86' },
+  { dark: '#C9A58A', light: '#7A5A3A' },
 ];
 
 export const FALLBACK_CATEGORY_ICON: IconName = 'tag';
-export const FALLBACK_CATEGORY_COLOR = { dark: '#8A94A3', light: '#5A6B7D' };
+export const FALLBACK_CATEGORY_COLOR = { dark: '#A9B0A8', light: '#5E655F' };
 
 export type CategoryNameError = 'empty' | 'tooLong' | 'duplicate' | 'reserved';
 
@@ -104,9 +116,6 @@ export function validateCategoryName(
   if (RESERVED_CATEGORY_NAMES.some((n) => categoryKey(n) === key)) {
     return { ok: false, error: 'reserved', message: t('categories.error.reserved', { name }) };
   }
-  if (BUILT_IN_CATEGORY_NAMES.some((n) => categoryKey(n) === key)) {
-    return { ok: false, error: 'duplicate', message: t('categories.error.duplicate', { name }) };
-  }
   if (customs.some((c) => c.id !== excludeId && categoryKey(c.name) === key)) {
     return { ok: false, error: 'duplicate', message: t('categories.error.duplicate', { name }) };
   }
@@ -119,6 +128,14 @@ export function isCategoryIcon(icon: unknown): icon is IconName {
 
 export function isCategoryColor(color: unknown): color is string {
   return typeof color === 'string' && CATEGORY_PALETTE.some((p) => p.dark === color);
+}
+
+export function nextCategoryColor(customs: readonly { color: string }[]): string {
+  const counts = new Map<string, number>(CATEGORY_PALETTE.map((p) => [p.dark, 0]));
+  for (const c of customs) if (counts.has(c.color)) counts.set(c.color, (counts.get(c.color) ?? 0) + 1);
+  let best = CATEGORY_PALETTE[0].dark;
+  for (const p of CATEGORY_PALETTE) if ((counts.get(p.dark) ?? 0) < (counts.get(best) ?? 0)) best = p.dark;
+  return best;
 }
 
 function themedCustomColor(color: string, isLight: boolean): string {
@@ -143,21 +160,12 @@ export function resolveCategory(
   isLight: boolean,
   language?: Language,
 ): ResolvedCategory {
-  const builtIn = Object.prototype.hasOwnProperty.call(CATEGORY_META, name) ? CATEGORY_META[name] : undefined;
-  if (builtIn) {
-    return {
-      label: language ? translate(language, `categories.builtin.${name}`) : t(`categories.builtin.${name}`),
-      icon: builtIn.icon,
-      color: isLight ? (CATEGORY_META_LIGHT[name] ?? builtIn.color) : builtIn.color,
-      chipColor: builtIn.color,
-      kind: 'builtin',
-    };
-  }
   const custom = findCustomCategory(name, customs);
   if (custom) {
     const color = themedCustomColor(custom.color, isLight);
+    const key = custom.builtin && custom.name === custom.builtin ? `categories.builtin.${custom.builtin}` : undefined;
     return {
-      label: custom.name,
+      label: key ? (language ? translate(language, key) : t(key)) : custom.name,
       icon: isCategoryIcon(custom.icon) ? custom.icon : FALLBACK_CATEGORY_ICON,
       color,
       chipColor: color,
@@ -176,13 +184,11 @@ export function resolveCategory(
 }
 
 export function listCategoryNames(customs: readonly CustomCategory[], extra?: string | readonly string[]): string[] {
-  const names: string[] = [...BUILT_IN_CATEGORY_NAMES, ...customs.map((c) => c.name)];
+  const names: string[] = customs.map((c) => c.name);
   const extras = extra === undefined ? [] : typeof extra === 'string' ? [extra] : extra;
   for (const name of extras) {
     if (!name) continue;
-    const known =
-      Object.prototype.hasOwnProperty.call(CATEGORY_META, name) || findCustomCategory(name, customs) !== undefined;
-    if (!known && !names.includes(name)) names.push(name);
+    if (findCustomCategory(name, customs) === undefined && !names.includes(name)) names.push(name);
   }
   return names;
 }
@@ -228,7 +234,7 @@ export function updateCustomCategory(
   if (!isCategoryIcon(icon) || !isCategoryColor(color)) {
     return { ok: false, error: 'invalid', message: t('categories.error.invalid') };
   }
-  const category: CustomCategory = { id, name, icon, color };
+  const category: CustomCategory = current.builtin ? { id, name, icon, color, builtin: current.builtin } : { id, name, icon, color };
   return {
     ok: true,
     customs: customs.map((c) => (c.id === id ? category : c)),
@@ -274,14 +280,32 @@ export function sanitizeCustomCategories(data: unknown): CustomCategory[] {
     if (!checked.ok) continue;
     let id = typeof r.id === 'string' && r.id ? r.id : newCategoryId();
     while (result.some((c) => c.id === id)) id = `${id}x`;
-    result.push({
+    const category: CustomCategory = {
       id,
       name: checked.name,
       icon: isCategoryIcon(r.icon) ? r.icon : FALLBACK_CATEGORY_ICON,
       color: isCategoryColor(r.color) ? r.color : CATEGORY_PALETTE[CATEGORY_PALETTE.length - 1].dark,
-    });
+    };
+    const builtin = r.builtin;
+    if (
+      typeof builtin === 'string' &&
+      (BUILT_IN_CATEGORY_NAMES as readonly string[]).includes(builtin) &&
+      !result.some((c) => c.builtin === builtin)
+    ) {
+      category.builtin = builtin;
+    }
+    result.push(category);
   }
   return result;
+}
+
+export function seedDefaultCategories(customs: readonly CustomCategory[]): CustomCategory[] {
+  const missing = DEFAULT_CATEGORIES.filter(
+    (d) =>
+      !customs.some((c) => c.id === d.id || c.builtin === d.builtin || categoryKey(c.name) === categoryKey(d.name)),
+  ).map((d) => ({ ...d }));
+  const room = Math.max(0, MAX_CUSTOM_CATEGORIES - customs.length);
+  return [...missing.slice(0, room), ...customs];
 }
 
 export function withCategoryMeta<T extends { category: string; color: string; icon: IconName }>(

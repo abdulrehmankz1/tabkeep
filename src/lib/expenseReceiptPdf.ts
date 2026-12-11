@@ -2,6 +2,7 @@ import type { MockExpense } from '../data/mockExpenses';
 import { formatAmount } from './money';
 import { sharePdfFromHtml } from './shareFile';
 import { escapeHtml } from './personStatementPdf';
+import { lightColors as C } from '../theme/colors';
 
 export interface ExpenseReceiptOptions {
   generatedOn: string;
@@ -15,23 +16,23 @@ const STYLES = `
 @page { size: A4 portrait; margin: 18mm 16mm 20mm 16mm; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #1a1a22; font-size: 12px; line-height: 1.5; }
-.header { display: table; width: 100%; border-bottom: 2px solid #5b4bd8; padding-bottom: 10px; margin-bottom: 26px; }
+body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: ${C.textPrimary}; font-size: 12px; line-height: 1.5; }
+.header { display: table; width: 100%; border-bottom: 1px solid ${C.border}; padding-bottom: 10px; margin-bottom: 26px; }
 .header .brand, .header .meta { display: table-cell; vertical-align: bottom; }
-.brand-name { font-size: 22px; font-weight: 800; color: #5b4bd8; letter-spacing: 0.3px; }
-.doc-title { font-size: 12px; text-transform: uppercase; letter-spacing: 1.4px; color: #6b6b7b; margin-top: 2px; }
-.meta { text-align: right; color: #6b6b7b; font-size: 12px; }
-.meta strong { color: #1a1a22; }
-.hero { border: 1px solid #e6e6ee; border-radius: 8px; background: #f8f8fc; padding: 22px 20px; text-align: center; margin-bottom: 22px; }
-.label { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #6b6b7b; }
-.amount { font-size: 34px; font-weight: 800; color: #c23b3b; margin-top: 6px; font-variant-numeric: tabular-nums; }
-.note { font-size: 14px; margin-top: 10px; word-wrap: break-word; overflow-wrap: anywhere; }
-.note.empty { color: #8a8a99; }
+.brand-name { font-size: 22px; font-weight: 700; color: ${C.textPrimary}; letter-spacing: -0.3px; }
+.doc-title { font-size: 12px; font-weight: 500; color: ${C.textSecondary}; margin-top: 2px; }
+.meta { text-align: right; color: ${C.textSecondary}; font-size: 12px; }
+.meta strong { color: ${C.textPrimary}; }
+.hero { border: 1px solid ${C.borderSoft}; border-radius: 16px; background: ${C.bgPrimary}; padding: 22px 20px; text-align: center; margin-bottom: 22px; }
+.label { font-size: 12px; font-weight: 500; color: ${C.textSecondary}; }
+.amount { font-size: 38px; font-weight: 700; color: ${C.moneyOut}; margin-top: 6px; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
+.note { font-size: 15px; margin-top: 10px; word-wrap: break-word; overflow-wrap: anywhere; }
+.note.empty { color: ${C.textTertiary}; }
 table.details { width: 100%; border-collapse: collapse; }
-table.details td { padding: 11px 6px; border-bottom: 1px solid #e6e6ee; vertical-align: top; }
-table.details td.k { width: 35%; color: #6b6b7b; }
+table.details td { padding: 11px 6px; border-bottom: 1px solid ${C.borderSoft}; vertical-align: top; }
+table.details td.k { width: 35%; color: ${C.textSecondary}; }
 table.details td.v { text-align: right; font-weight: 600; word-wrap: break-word; overflow-wrap: anywhere; }
-.footer { margin-top: 28px; padding-top: 8px; border-top: 1px solid #e6e6ee; color: #8a8a99; font-size: 12px; text-align: center; }
+.footer { margin-top: 28px; padding-top: 8px; border-top: 1px solid ${C.borderSoft}; color: ${C.textTertiary}; font-size: 12px; text-align: center; }
 `;
 
 export function buildExpenseReceiptHtml(expense: MockExpense, opts: ExpenseReceiptOptions): string {
@@ -45,21 +46,23 @@ export function buildExpenseReceiptHtml(expense: MockExpense, opts: ExpenseRecei
     ['Time', escapeHtml(expense.time)],
     ['Source', escapeHtml(opts.sourceLabel)],
   ];
-  const detailRows = rows.map(([k, v]) => `<tr><td class="k">${k}</td><td class="v" dir="auto">${v}</td></tr>`).join('\n');
+  const detailRows = rows
+    .map(([k, v]) => `<tr><td class="k">${k}</td><td class="v" dir="auto">${v}</td></tr>`)
+    .join('\n');
 
   return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>TabKeep Expense Receipt</title>
+<title>TabKeep expense receipt</title>
 <style>${STYLES}</style>
 </head>
 <body>
 <div class="header">
 <div class="brand">
 <div class="brand-name">TabKeep</div>
-<div class="doc-title">Expense Receipt</div>
+<div class="doc-title">Expense receipt</div>
 </div>
 <div class="meta">Generated on <strong>${escapeHtml(opts.generatedOn)}</strong></div>
 </div>
@@ -76,8 +79,15 @@ ${detailRows}
 </html>`;
 }
 
-export async function shareExpensePdf(expense: MockExpense, opts: Omit<ExpenseReceiptOptions, 'generatedOn'>): Promise<void> {
-  const generatedOn = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+export async function shareExpensePdf(
+  expense: MockExpense,
+  opts: Omit<ExpenseReceiptOptions, 'generatedOn'>,
+): Promise<void> {
+  const generatedOn = new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
   const html = buildExpenseReceiptHtml(expense, { ...opts, generatedOn });
   const base = `receipt-${expense.note.trim().slice(0, 24) || expense.date}`;
   await sharePdfFromHtml(html, base, 'Expense receipt');

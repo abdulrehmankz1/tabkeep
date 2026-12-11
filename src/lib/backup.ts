@@ -35,6 +35,7 @@ export async function createBackupPayload(): Promise<BackupPayload> {
     people,
     logSheets,
     customCategories: useCategoriesStore.getState().customs,
+    categoriesSeeded: true,
     settings: { currencyCode: settings.currencyCode, themePreference: settings.themePreference },
   };
 }
@@ -83,7 +84,7 @@ export async function importBackup(): Promise<'restored' | 'canceled'> {
       currencyCode: data.settings.currencyCode,
       themePreference: data.settings.themePreference,
     });
-    if (customCategories) useCategoriesStore.getState().replaceAll(customCategories);
+    if (customCategories) useCategoriesStore.getState().replaceAll(customCategories, data.categoriesSeeded === true);
   } finally {
     await Promise.allSettled([
       useExpensesStore.getState().hydrate(),

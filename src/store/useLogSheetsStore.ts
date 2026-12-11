@@ -8,7 +8,9 @@ import {
 } from '../db/repositories/logSheets';
 import { LogSheet, LogSheetDraft, newRowId } from '../lib/logSheet';
 import { deleteLogSheetPhoto, isPersistedPhoto, persistLogSheetPhoto } from '../lib/logSheetPhotos';
+import { t } from '../i18n';
 import { useDialogStore } from './useDialogStore';
+import { showUndo } from './useSnackbarStore';
 
 export const LEGACY_STORAGE_KEY = 'tabkeep-log-sheets';
 
@@ -20,7 +22,8 @@ interface LogSheetsState {
   setDraft: (draft: LogSheetDraft | null) => void;
   /** keepDraft: save without clearing the draft being edited elsewhere. */
   saveSheet: (draft: LogSheetDraft, opts?: { keepDraft?: boolean }) => string;
-  deleteSheet: (id: string) => void;
+  deleteSheet: (id: string, opts?: { keepPhoto?: boolean }) => void;
+  restoreSheet: (sheet: LogSheet, index?: number) => void;
   /** Result of the latest "add more from photo" scan, consumed by the review screen. */
   lastAppend: AppendNotice | null;
   setLastAppend: (notice: AppendNotice | null) => void;
@@ -149,15 +152,43 @@ export const useLogSheetsStore = create<LogSheetsState>((set, get) => ({
     }, SAVE_ERROR);
     return sheet.id;
   },
-  deleteSheet: (id) => {
+  deleteSheet: (id, opts) => {
     set((state) => ({ sheets: state.sheets.filter((s) => s.id !== id) }));
     enqueue(async () => {
       await deleteLogSheet(id);
-      try {
-        deleteLogSheetPhoto(id);
-      } catch (error) {
-        console.warn('[log-sheets] photo delete failed', error);
-      }
+      if (!opts?.keepPhoto) removeSheetPhoto(id);
     }, DELETE_ERROR);
   },
+  restoreSheet: (sheet, index = 0) => {
+    if (get().sheets.some((s) => s.id === sheet.id)) return;
+    set((state) => {
+      const sheets = [...state.sheets];
+      sheets.splice(Math.max(0, Math.min(index, sheets.length)), 0, sheet);
+      return { sheets };
+    });
+    enqueue(() => upsertLogSheet(sheet), SAVE_ERROR);
+  },
 }));
+
+function removeSheetPhoto(id: string) {
+  try {
+    deleteLogSheetPhoto(id);
+  } catch (error) {
+    console.warn('[log-sheets] photo delete failed', error);
+  }
+}
+
+export function deleteSheetWithUndo(id: string) {
+  const state = useLogSheetsStore.getState();
+  const index = state.sheets.findIndex((s) => s.id === id);
+  if (index < 0) return;
+  const sheet = state.sheets[index];
+  state.deleteSheet(id, { keepPhoto: true });
+  showUndo(
+    t('snackbar.logSheetDeleted'),
+    () => useLogSheetsStore.getState().restoreSheet(sheet, index),
+    () => {
+      if (!useLogSheetsStore.getState().sheets.some((s) => s.id === id)) removeSheetPhoto(id);
+    },
+  );
+}

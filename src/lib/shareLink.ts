@@ -34,7 +34,7 @@ export function buildShareUrl(token: string): string {
 
 export function buildShareMessage(ownerName: string | undefined, personName: string, url: string): string {
   const from = ownerName?.trim() ? ` (${ownerName.trim()} ki taraf se)` : '';
-  return `Assalam o Alaikum ${personName.trim()}, ye aap ka hisaab hai${from} (live, har update khud nazar aayega): ${url}`;
+  return `Assalam o Alaikum ${personName.trim()}, yeh aap ka hisaab hai${from}. Link kholein, nayi entries khud update hoti rehti hain: ${url}`;
 }
 
 function num(v: unknown): number | null {

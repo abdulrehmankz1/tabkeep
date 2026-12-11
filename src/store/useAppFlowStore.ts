@@ -3,6 +3,7 @@ import type { AuthSession, AuthUser } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { t } from '../i18n';
 import { claimLocalData, LocalDataKeptError } from '../lib/dataOwner';
 import { auth } from '../lib/supabase';
 import { startSync, stopSync } from '../lib/sync';
@@ -128,10 +129,9 @@ let sessionQueue: Promise<void> = Promise.resolve();
 function confirmReplaceLocalData(): Promise<boolean> {
   return new Promise((resolve) => {
     useDialogStore.getState().show({
-      title: 'Different account',
-      message:
-        'This phone has TabKeep data from another account. Continuing will permanently delete it. Take a backup first if you need it.',
-      confirmText: 'Delete and continue',
+      title: t('auth.switchAccount.title'),
+      message: t('auth.switchAccount.body'),
+      confirmText: t('auth.switchAccount.confirm'),
       destructive: true,
       onConfirm: () => resolve(true),
       onCancel: () => resolve(false),

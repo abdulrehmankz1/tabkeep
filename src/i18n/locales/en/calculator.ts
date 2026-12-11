@@ -9,8 +9,8 @@ export default {
   'calculator.useInExpense': 'Use in expense',
   'calculator.useInExpenseA11y': 'Use result in expense',
   'calculator.err.empty': 'Nothing to calculate',
-  'calculator.err.malformed': 'Invalid expression',
+  'calculator.err.malformed': 'Check the calculation',
   'calculator.err.divide_by_zero': "Can't divide by zero",
   'calculator.err.overflow': 'Number too large',
-  'calculator.err.too_long': 'Expression too long',
+  'calculator.err.too_long': 'Calculation too long',
 } as Record<string, string>;

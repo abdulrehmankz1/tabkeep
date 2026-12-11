@@ -42,6 +42,18 @@ export function recordTombstone(database: Database, table: SyncedTable, id: stri
     .catch(() => {});
 }
 
+export function forgetTombstone(database: Database, table: SyncedTable, id: string): Promise<void> {
+  chain = chain
+    .then(async () => {
+      const stored = await loadTombstones(database);
+      if (!stored[table].includes(id)) return;
+      stored[table] = stored[table].filter((x) => x !== id);
+      await saveTombstones(database, stored);
+    })
+    .catch(() => {});
+  return chain;
+}
+
 export function flushTombstones(): Promise<void> {
   return chain;
 }

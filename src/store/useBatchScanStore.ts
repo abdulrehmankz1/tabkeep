@@ -24,7 +24,9 @@ interface BatchScanState extends Q.BatchQueue {
   autoResume: () => void;
   retry: (id: string) => void;
   retryAllFailed: () => void;
-  remove: (id: string) => void;
+  remove: (id: string) => { item: Q.BatchItem; index: number } | null;
+  restore: (item: Q.BatchItem, index: number) => void;
+  discardFile: (item: Q.BatchItem) => void;
   clear: () => void;
   setCombine: (combine: boolean) => void;
 }
@@ -233,10 +235,18 @@ export const useBatchScanStore = create<BatchScanState>()(
           get().start();
         },
         remove: (id) => {
-          const item = get().items.find((i) => i.id === id);
-          if (!item || item.status === 'reading') return;
-          if (isBatchFile(item.uri)) deleteFile(item.uri);
+          const index = get().items.findIndex((i) => i.id === id);
+          const item = get().items[index];
+          if (!item || item.status === 'reading') return null;
           apply((q) => Q.removeItem(q, id));
+          return { item, index };
+        },
+        restore: (item, index) => {
+          apply((q) => Q.restoreItem(q, item, index));
+          if (item.status === 'waiting') get().start();
+        },
+        discardFile: (item) => {
+          if (isBatchFile(item.uri) && !get().items.some((i) => i.id === item.id)) deleteFile(item.uri);
         },
         clear: () => {
           generation += 1;

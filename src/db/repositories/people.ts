@@ -2,6 +2,7 @@ import { Model, Q } from '@nozbe/watermelondb';
 import { MockPerson, PersonEntry } from '../../data/mockPeople';
 import { isExpiredInBin } from '../../lib/bin';
 import { formatDisplayTime, isoDateFor } from '../../lib/dateGroup';
+import { forgetTombstone } from '../../lib/sync/tombstones';
 import { database } from '../index';
 import Person from '../models/Person';
 import Transaction from '../models/Transaction';
@@ -178,11 +179,64 @@ export async function updateEntryRecord(personId: string, entryId: string, patch
   return toEntry(updated);
 }
 
+const deletedEntryCreatedAt = new Map<string, number>();
+
 export async function deleteEntryRecord(personId: string, entryId: string): Promise<void> {
   await database.write(async () => {
     const entry = await findLiveEntry(personId, entryId);
+    deletedEntryCreatedAt.set(entryId, entry.createdAt.getTime());
     await entry.markAsDeleted();
   });
+}
+
+export interface RestorableEntry {
+  id: string;
+  amount: number;
+  direction: 'gave' | 'received';
+  note?: string;
+  occurredAt: number;
+}
+
+export async function restoreEntryRecord(personId: string, entry: RestorableEntry): Promise<boolean> {
+  let restored = false;
+  let undeleted = false;
+  await database.write(async () => {
+    let person: Person;
+    try {
+      person = await people().find(personId);
+    } catch {
+      return;
+    }
+    if (person.deletedAt !== undefined) return;
+    let existing: Transaction | undefined;
+    try {
+      existing = await transactions().find(entry.id);
+    } catch {
+      existing = undefined;
+    }
+    if (existing && existing.personId !== personId) return;
+    if (existing && existing._raw._status !== 'deleted') return;
+    if (existing) {
+      existing._raw._status = 'updated';
+      await existing.update(() => {});
+      restored = true;
+      undeleted = true;
+      return;
+    }
+    assertPaisas(entry.amount);
+    await transactions().create((t) => {
+      t.personId = personId;
+      t.amount = entry.amount;
+      t.direction = entry.direction;
+      t.note = entry.note;
+      t.occurredAt = new Date(entry.occurredAt);
+      t.createdAt = new Date(deletedEntryCreatedAt.get(entry.id) ?? entry.occurredAt);
+    });
+    restored = true;
+  });
+  if (restored) deletedEntryCreatedAt.delete(entry.id);
+  if (undeleted) await forgetTombstone(database, 'transactions', entry.id);
+  return restored;
 }
 
 export async function movePersonToBin(id: string): Promise<void> {

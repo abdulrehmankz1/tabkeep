@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { MockPerson } from '../data/mockPeople';
+import { MockPerson, PersonEntry } from '../data/mockPeople';
 import {
   createEntry,
   createPerson,
@@ -10,6 +10,7 @@ import {
   NewEntryInput,
   permanentlyDeletePerson,
   purgeExpiredPeople,
+  restoreEntryRecord,
   restorePerson as restorePersonInDb,
   updateEntryRecord,
   updatePersonRecord,
@@ -18,6 +19,7 @@ import { t } from '../i18n';
 import { BIN_RETENTION_DAYS } from '../lib/bin';
 import { showActionError } from '../lib/saveError';
 import { useDialogStore } from './useDialogStore';
+import { showUndo } from './useSnackbarStore';
 
 interface PeopleState {
   people: MockPerson[];
@@ -28,6 +30,7 @@ interface PeopleState {
   addEntry: (personId: string, entry: NewEntryInput) => Promise<void>;
   updateEntry: (personId: string, entryId: string, patch: EntryPatch) => Promise<void>;
   deleteEntry: (personId: string, entryId: string) => Promise<void>;
+  restoreEntry: (personId: string, entry: PersonEntry) => Promise<void>;
   moveToBin: (id: string) => Promise<void>;
   restorePerson: (id: string) => Promise<void>;
   permanentlyDelete: (id: string) => Promise<void>;
@@ -73,6 +76,10 @@ export const usePeopleStore = create<PeopleState>((set, get) => ({
     await deleteEntryRecord(personId, entryId);
     set({ people: await fetchAllPeople() });
   },
+  restoreEntry: async (personId, entry) => {
+    if (!(await restoreEntryRecord(personId, entry))) return;
+    set({ people: await fetchAllPeople() });
+  },
   moveToBin: async (id) => {
     const target = get().people.find((e) => e.id === id);
     if (target?.deletedAt) return;
@@ -111,6 +118,7 @@ export function confirmMoveToBinPerson(id: string, name: string, onDeleted?: () 
       try {
         await usePeopleStore.getState().moveToBin(id);
         onDeleted?.();
+        showUndo(t('snackbar.personBinned'), () => usePeopleStore.getState().restorePerson(id));
       } catch (error) {
         showActionError(t('expenses.moveToBin.error'), error);
       }

@@ -18,6 +18,7 @@ import { renameCategoryInExpenses, withCategoryMeta } from '../lib/categories';
 import { showActionError } from '../lib/saveError';
 import { useCategoriesStore } from './useCategoriesStore';
 import { useDialogStore } from './useDialogStore';
+import { showUndo } from './useSnackbarStore';
 
 interface ExpensesState {
   expenses: MockExpense[];
@@ -116,6 +117,7 @@ export function confirmMoveToBin(id: string, note: string, onDeleted?: () => voi
       try {
         await useExpensesStore.getState().moveToBin(id);
         onDeleted?.();
+        showUndo(t('snackbar.expenseBinned'), () => useExpensesStore.getState().restoreExpense(id));
       } catch (error) {
         showActionError(t('expenses.moveToBin.error'), error);
       }
