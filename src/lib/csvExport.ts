@@ -47,7 +47,6 @@ export async function exportExpensesCsv(expenses: MockExpense[]): Promise<void> 
   file.create({ overwrite: true });
   file.write(expensesToCsvFileContent(expenses));
 
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text' });
-  }
+  if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device');
+  await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text' });
 }

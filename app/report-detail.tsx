@@ -1,4 +1,3 @@
-import * as Sharing from 'expo-sharing';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -26,6 +25,7 @@ import { haptics } from '../src/lib/haptics';
 import { formatAmount } from '../src/lib/money';
 import { isInMonth, monthName, monthYearLabel } from '../src/lib/monthFilter';
 import { safePush } from '../src/lib/navGuard';
+import { shareImageFile, showShareError } from '../src/lib/shareFile';
 import { spendTrend } from '../src/lib/trend';
 import { useCategoryResolver } from '../src/store/useCategoriesStore';
 import { useExpensesStore } from '../src/store/useExpensesStore';
@@ -87,11 +87,9 @@ export default function ReportDetail() {
     setSharing(true);
     try {
       const uri = await captureRef(cardRef, { format: 'png', quality: 0.95 });
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, { mimeType: 'image/png' });
-      }
+      await shareImageFile(uri, `report-${monthYearLabel(offset, 'en')}`, t('share.image'));
     } catch (error) {
-      console.error('[report] share failed', error);
+      showShareError(error);
     } finally {
       setSharing(false);
     }

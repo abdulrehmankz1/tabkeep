@@ -1,5 +1,6 @@
 import { forwardRef, ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   Animated as RNAnimated,
   Pressable,
   StyleProp,
@@ -24,6 +25,8 @@ import {
   useTheme,
 } from '../../theme';
 import { Icon, IconName } from '../icons';
+import { EnterView } from '../motion/EnterView';
+import { useShake } from '../motion/useShake';
 import { PressableScale } from '../motion/PressableScale';
 import { animateTo, settleTo } from '../motion/nativeMotion';
 import { motionDuration } from '../motion/tokens';
@@ -341,14 +344,30 @@ export function RoundAction({
 export interface FormFieldProps extends Omit<TextInputProps, 'style'> {
   label: string;
   kind?: FieldKind;
+  error?: string;
+  errorAttempt?: number;
 }
 
 export const FormField = forwardRef<TextInput, FormFieldProps>(function FormField(
-  { label, kind = 'text', maxLength, onFocus, onBlur, ...rest },
+  { label, kind = 'text', maxLength, onFocus, onBlur, error, errorAttempt = 0, ...rest },
   ref,
 ) {
   const colors = useTheme();
+  const reduceMotion = useReducedMotion();
   const [focused, setFocused] = useState(false);
+  const { style: shakeStyle, shake } = useShake();
+  const lastError = useRef(error);
+  const lastAttempt = useRef(errorAttempt);
+  useEffect(() => {
+    const changed = error !== lastError.current;
+    if (error && (changed || errorAttempt !== lastAttempt.current)) {
+      haptics.warning();
+      shake();
+      if (changed) AccessibilityInfo.announceForAccessibility(error);
+    }
+    lastError.current = error;
+    lastAttempt.current = errorAttempt;
+  }, [error, errorAttempt, shake]);
   return (
     <View style={styles.field}>
       <Text
@@ -357,33 +376,50 @@ export const FormField = forwardRef<TextInput, FormFieldProps>(function FormFiel
       >
         {label}
       </Text>
-      <TextInput
-        ref={ref}
-        {...fieldDefaults(kind)}
-        placeholderTextColor={colors.textTertiary}
-        selectionColor={colors.textPrimary}
-        accessibilityLabel={label}
-        {...rest}
-        maxLength={maxLength ?? FIELD_MAX_LENGTH[kind]}
-        maxFontSizeMultiplier={maxFontScale.input}
-        onFocus={(e) => {
-          setFocused(true);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          onBlur?.(e);
-        }}
-        style={[
-          textStyles.input,
-          styles.fieldInput,
-          {
-            color: colors.textPrimary,
-            backgroundColor: colors.bgSurface,
-            borderColor: focused ? colors.textPrimary : colors.border,
-          },
-        ]}
-      />
+      <RNAnimated.View style={shakeStyle}>
+        <TextInput
+          ref={ref}
+          {...fieldDefaults(kind)}
+          placeholderTextColor={colors.textTertiary}
+          selectionColor={colors.textPrimary}
+          accessibilityLabel={label}
+          {...rest}
+          maxLength={maxLength ?? FIELD_MAX_LENGTH[kind]}
+          maxFontSizeMultiplier={maxFontScale.input}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
+          style={[
+            textStyles.input,
+            styles.fieldInput,
+            {
+              color: colors.textPrimary,
+              backgroundColor: colors.bgSurface,
+              borderColor: error ? colors.moneyOut : focused ? colors.textPrimary : colors.border,
+            },
+          ]}
+        />
+      </RNAnimated.View>
+      {!!error && (
+        <EnterView
+          style={styles.fieldError}
+          enabled={!reduceMotion}
+          duration={motionDuration.fast}
+        >
+          <Icon name="warntri" size={16} color={colors.moneyOut} />
+          <Text
+            style={[textStyles.caption, styles.fieldErrorText, { color: colors.moneyOut }]}
+            maxFontSizeMultiplier={maxFontScale.caption}
+          >
+            {error}
+          </Text>
+        </EnterView>
+      )}
     </View>
   );
 });
@@ -461,6 +497,8 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, minHeight: 48, paddingVertical: spacing.sm },
   clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   field: { gap: spacing.xs + 2 },
+  fieldError: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2 },
+  fieldErrorText: { flexShrink: 1 },
   fieldInput: {
     minHeight: controlHeight.input,
     borderRadius: radius.input,

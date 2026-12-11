@@ -5,6 +5,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,6 +13,7 @@ import { FadeInUpView } from '../src/components/motion/FadeInUpView';
 import { Monogram, PageTitle, SurfaceCard } from '../src/components/settings/SettingsList';
 import { ActionButton, ScreenHeader, TextField } from '../src/components/ui';
 import { useT } from '../src/i18n';
+import { phoneEditIssue, phoneErrorKey } from '../src/lib/contactPhone';
 import { haptics } from '../src/lib/haptics';
 import { safeBack } from '../src/lib/navGuard';
 import { pickProfilePhoto, PhotoSource } from '../src/lib/profilePhoto';
@@ -35,6 +37,8 @@ export default function Profile() {
   const [phone, setPhone] = useState(profile.phone);
   const [photo, setPhoto] = useState<string | null>(profile.photo);
   const [busy, setBusy] = useState(false);
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const phoneRef = useRef<TextInput>(null);
   const photoUndo = useRef<number | null>(null);
 
   useEffect(
@@ -45,6 +49,8 @@ export default function Profile() {
   );
 
   const emailInvalid = email.trim().length > 0 && !EMAIL_PATTERN.test(email.trim());
+  const phoneIssue = phoneEditIssue(phone, profile.phone);
+  const phoneErrorId = phoneErrorKey(phoneIssue, phoneTouched);
   const dirty =
     name.trim() !== profile.name ||
     email.trim() !== profile.email ||
@@ -80,6 +86,12 @@ export default function Profile() {
 
   function handleSave() {
     if (!canSave) return;
+    if (phoneIssue) {
+      setPhoneTouched(true);
+      haptics.warning();
+      phoneRef.current?.focus();
+      return;
+    }
     save(profile.userId, {
       name: name.trim(),
       email: email.trim(),
@@ -188,10 +200,15 @@ export default function Profile() {
                 returnKeyType="next"
               />
               <TextField
+                ref={phoneRef}
                 kind="phone"
                 label={t('account.profile.phone')}
                 value={phone}
                 onChangeText={setPhone}
+                onBlur={() => setPhoneTouched(true)}
+                error={phoneErrorId ? t(phoneErrorId) : undefined}
+                returnKeyType="done"
+                onSubmitEditing={handleSave}
                 placeholder={t('account.profile.phonePlaceholder')}
               />
             </SurfaceCard>
