@@ -5,9 +5,16 @@ jest.mock('../components/icons', () => ({ Icon: () => null }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('react-native-reanimated', () => {
   const { View } = require('react-native');
+  const chain = { duration: () => chain, easing: () => chain };
   return {
     __esModule: true,
     default: { View, createAnimatedComponent: (c: unknown) => c },
+    Easing: { bezier: () => ({}) },
+    FadeIn: chain,
+    FadeOut: chain,
+    SlideInDown: chain,
+    SlideOutDown: chain,
+    useReducedMotion: () => true,
     useSharedValue: (v: number) => ({ value: v, get: () => v, set: () => undefined }),
     useAnimatedStyle: () => ({}),
     withRepeat: (v: unknown) => v,
@@ -125,7 +132,7 @@ describe('LiveShareSheet', () => {
   it('sends the existing link on WhatsApp', async () => {
     useShareStore.setState({ shares: { p1: share() } });
     const r = render(sheet());
-    const btn = r.root.findAll((n) => n.props.accessibilityLabel === 'Send on WhatsApp' && typeof n.props.onPress === 'function')[0];
+    const btn = r.root.findAll((n) => n.props.testID === 'option-whatsapp' && typeof n.props.onPress === 'function')[0];
     await act(async () => {
       btn.props.onPress();
     });
@@ -137,7 +144,7 @@ describe('LiveShareSheet', () => {
     mockRpc.mockResolvedValue({ data: null, error: null });
     useShareStore.setState({ shares: { p1: share() } });
     const r = render(sheet());
-    const btn = r.root.findAll((n) => n.props.accessibilityLabel === 'Stop sharing' && typeof n.props.onPress === 'function')[0];
+    const btn = r.root.findAll((n) => n.props.testID === 'option-stop' && typeof n.props.onPress === 'function')[0];
     act(() => btn.props.onPress());
     const d = useDialogStore.getState();
     expect(d.visible).toBe(true);

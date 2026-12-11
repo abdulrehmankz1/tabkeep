@@ -1,5 +1,16 @@
 import { PersonEntry } from '../data/mockPeople';
-import { computeStats, groupEntries, labelForIsoDate, lastActivityLabel } from '../components/people/personStats';
+import {
+  computeStats,
+  entryDayLabel,
+  entryMeta,
+  groupEntries,
+  groupEntriesByMonth,
+  labelForIsoDate,
+  lastActivityLabel,
+  monthLabelForIso,
+  runningBalanceWords,
+} from '../components/people/personStats';
+import { translate } from '../i18n';
 import { isoDateFor } from '../lib/dateGroup';
 
 function entry(id: string, direction: 'gave' | 'received', amount: number, at: Date): PersonEntry {
@@ -85,5 +96,64 @@ describe('lastActivity', () => {
     expect(lastActivityLabel(entries, '2026-12-08', 'en')).toBe('Yesterday');
     expect(computeStats(entries, '2026-12-10', 'en').lastActivity).toBe('7 Dec');
     expect(lastActivityLabel([], '2026-12-08')).toBeNull();
+  });
+});
+
+describe('groupEntriesByMonth', () => {
+  it('groups newest month first with long month labels', () => {
+    const entries = [
+      entry('a', 'gave', 100, new Date(2026, 10, 3, 9, 0)),
+      entry('b', 'gave', 200, new Date(2026, 11, 1, 9, 0)),
+      entry('c', 'received', 50, new Date(2026, 11, 8, 9, 0)),
+      entry('d', 'gave', 10, new Date(2025, 11, 8, 9, 0)),
+    ];
+    const groups = groupEntriesByMonth(entries, 'en');
+    expect(groups.map((g) => g.label)).toEqual(['December 2026', 'November 2026', 'December 2025']);
+    expect(groups.map((g) => g.items.map((i) => i.entry.id))).toEqual([['c', 'b'], ['a'], ['d']]);
+  });
+
+  it('keeps the running balance identical to the day grouping', () => {
+    const entries = [
+      entry('b', 'received', 300, new Date(2026, 11, 7, 9, 0)),
+      entry('c', 'gave', 50, new Date(2026, 11, 8, 9, 0)),
+      entry('a', 'gave', 1000, new Date(2026, 10, 30, 9, 0)),
+    ];
+    const byMonth = groupEntriesByMonth(entries, 'en').flatMap((g) => g.items);
+    const byDay = groupEntries(entries, '2026-12-08', 'en').flatMap((g) => g.items);
+    expect(byMonth).toEqual(byDay);
+    expect(byMonth[0].runningBalance).toBe(750);
+  });
+
+  it('returns nothing for no entries', () => {
+    expect(groupEntriesByMonth([], 'en')).toEqual([]);
+  });
+
+  it('labels months in Roman Urdu too', () => {
+    expect(monthLabelForIso('2026-12-08', 'ur')).toBe(`${translate('ur', 'dates.monthLong.12')} 2026`);
+    expect(monthLabelForIso('2026-03-08', 'ur')).toBe('March 2026');
+  });
+});
+
+describe('entry row text', () => {
+  const today = '2026-12-09';
+  it('labels days with weekday, keeping Today and Yesterday', () => {
+    expect(entryDayLabel('2026-12-09', today, 'en')).toBe('Today');
+    expect(entryDayLabel('2026-12-08', today, 'en')).toBe('Yesterday');
+    expect(entryDayLabel('2026-12-07', today, 'en')).toBe('Mon 7 Dec');
+    expect(entryDayLabel('2025-12-07', today, 'en')).toBe('Sun 7 Dec 2025');
+  });
+
+  it('joins meta parts and skips blanks', () => {
+    expect(entryMeta(['You gave', 'Mon 7 Dec', '4:30 PM'])).toBe('You gave · Mon 7 Dec · 4:30 PM');
+    expect(entryMeta([null, 'Today', ''])).toBe('Today');
+  });
+
+  it('describes the running balance in words, never with a sign', () => {
+    const t = (k: string, p?: Record<string, string | number>) => translate('en', k, p);
+    expect(runningBalanceWords(t, 0)).toBe('Settled');
+    expect(runningBalanceWords(t, 570000)).toMatch(/^Owes you .*5,700$/);
+    const owe = runningBalanceWords(t, -200000);
+    expect(owe).toMatch(/^You owe .*2,000$/);
+    expect(owe).not.toContain('-');
   });
 });

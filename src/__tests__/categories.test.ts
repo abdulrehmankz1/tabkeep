@@ -1,25 +1,31 @@
 import { customCategoriesForRestore, isValidBackupPayload, BackupPayload } from '../lib/backupPayload';
 import {
   addCustomCategory,
+  CATEGORY_DEFAULTS_VERSION,
   CATEGORY_ICONS,
   CATEGORY_NAME_MAX,
   CATEGORY_PALETTE,
   CustomCategory,
+  DEFAULT_CATEGORIES,
   FALLBACK_CATEGORY_COLOR,
   FALLBACK_CATEGORY_ICON,
   groupCategoryTotals,
   listCategoryNames,
   MAX_CUSTOM_CATEGORIES,
+  nextCategoryColor,
   removeCustomCategory,
   renameCategoryInExpenses,
   resolveCategory,
   sanitizeCustomCategories,
+  seedDefaultCategories,
   updateCustomCategory,
   validateCategoryName,
   withCategoryMeta,
 } from '../lib/categories';
 import { CATEGORY_META, CATEGORY_META_LIGHT } from '../lib/categoryMeta';
-import { useCategoriesStore } from '../store/useCategoriesStore';
+import { migrateCategories, useCategoriesStore } from '../store/useCategoriesStore';
+
+const categoryKeyOf = (c: CustomCategory) => c.name.toLocaleLowerCase();
 
 const gym: CustomCategory = { id: 'c1', name: 'Gym', icon: 'dumbbell', color: CATEGORY_PALETTE[0].dark };
 const urdu: CustomCategory = { id: 'c2', name: 'کرایہ گاڑی', icon: 'car', color: CATEGORY_PALETTE[5].dark };
@@ -54,10 +60,15 @@ describe('validateCategoryName', () => {
     expect(validateCategoryName(`  ${'a'.repeat(CATEGORY_NAME_MAX)}  `, [])).toMatchObject({ ok: true });
   });
 
-  it('rejects duplicates of built-ins case-insensitively', () => {
+  it('rejects duplicates of seeded defaults case-insensitively', () => {
     for (const name of ['Food', 'food', 'FOOD', ' fOOd ', 'other', 'TRANSPORT', 'bills', 'rent']) {
-      expect(validateCategoryName(name, [])).toMatchObject({ ok: false, error: 'duplicate' });
+      expect(validateCategoryName(name, DEFAULT_CATEGORIES)).toMatchObject({ ok: false, error: 'duplicate' });
     }
+  });
+
+  it('allows a default name again once that default was deleted', () => {
+    const withoutFood = DEFAULT_CATEGORIES.filter((c) => c.name !== 'Food');
+    expect(validateCategoryName('Food', withoutFood)).toEqual({ ok: true, name: 'Food' });
   });
 
   it('rejects duplicates of custom categories case-insensitively', () => {
@@ -90,17 +101,49 @@ describe('validateCategoryName', () => {
 });
 
 describe('resolveCategory', () => {
-  it('leaves built-ins unchanged in dark and light', () => {
+  it('resolves seeded defaults with their original look in dark and light', () => {
+    const all = [...DEFAULT_CATEGORIES, ...customs];
     for (const name of Object.keys(CATEGORY_META)) {
-      expect(resolveCategory(name, customs, false, 'en')).toMatchObject({
+      expect(resolveCategory(name, all, false, 'en')).toMatchObject({
         label: name,
         icon: CATEGORY_META[name].icon,
         color: CATEGORY_META[name].color,
         chipColor: CATEGORY_META[name].color,
-        kind: 'builtin',
+        kind: 'custom',
+        id: `default_${name.toLowerCase()}`,
       });
-      expect(resolveCategory(name, customs, true).color).toBe(CATEGORY_META_LIGHT[name]);
+      expect(resolveCategory(name, all, true).color).toBe(CATEGORY_META_LIGHT[name]);
     }
+    expect(resolveCategory('Food', all, false).icon).toBe('utensils');
+    expect(CATEGORY_ICONS).toContain('utensils');
+  });
+
+  it('translates untouched defaults and shows the user name once renamed', () => {
+    expect(resolveCategory('Food', DEFAULT_CATEGORIES, false, 'en').label).toBe('Food');
+    const renamed = updateCustomCategory(DEFAULT_CATEGORIES, 'default_food', { name: 'Khana', icon: 'coffee' });
+    expect(renamed).toMatchObject({ ok: true, renamedFrom: 'Food', category: { id: 'default_food', builtin: 'Food' } });
+    const list = renamed.ok ? renamed.customs : [];
+    expect(resolveCategory('Khana', list, false, 'ur')).toMatchObject({ label: 'Khana', icon: 'coffee', kind: 'custom' });
+    expect(listCategoryNames(list)[0]).toBe('Khana');
+  });
+
+  it('shows Roman Urdu labels for untouched defaults without changing stored names', () => {
+    const labels = DEFAULT_CATEGORIES.map((c) => resolveCategory(c.name, DEFAULT_CATEGORIES, false, 'ur').label);
+    expect(labels).toEqual(['Food', 'Rent', 'Bills', 'Transport', 'Other']);
+    expect(DEFAULT_CATEGORIES.map((c) => c.name)).toEqual(['Food', 'Rent', 'Bills', 'Transport', 'Other']);
+    const renamed = updateCustomCategory(DEFAULT_CATEGORIES, 'default_rent', { name: 'Ghar' });
+    const list = renamed.ok ? renamed.customs : [];
+    expect(resolveCategory('Ghar', list, false, 'ur').label).toBe('Ghar');
+  });
+
+  it('shows expenses of a deleted default under their stored name with the neutral look', () => {
+    const remaining = removeCustomCategory(DEFAULT_CATEGORIES, 'default_food');
+    expect(resolveCategory('Food', remaining, false)).toMatchObject({ label: 'Food', icon: FALLBACK_CATEGORY_ICON, kind: 'unknown' });
+    expect(listCategoryNames(remaining)).not.toContain('Food');
+    expect(listCategoryNames(remaining, 'Food')).toContain('Food');
+    const totals = groupCategoryTotals(expenses);
+    expect(totals.find((t) => t.name === 'Food')?.total).toBe(50000);
+    expect(grandTotal(totals.map((t) => ({ amount: t.total })))).toBe(grandTotal(expenses));
   });
 
   it('resolves custom categories with theme-aware colours', () => {
@@ -171,7 +214,7 @@ describe('custom category mutations', () => {
   });
 
   it('refuses renaming onto another category or a built-in, and missing ids', () => {
-    expect(updateCustomCategory(customs, 'c1', { name: 'food' })).toMatchObject({ ok: false, error: 'duplicate' });
+    expect(updateCustomCategory([...DEFAULT_CATEGORIES, ...customs], 'c1', { name: 'food' })).toMatchObject({ ok: false, error: 'duplicate' });
     expect(updateCustomCategory(customs, 'c1', { name: 'کرایہ گاڑی' })).toMatchObject({ ok: false, error: 'duplicate' });
     expect(updateCustomCategory(customs, 'nope', { name: 'X' })).toMatchObject({ ok: false, error: 'missing' });
   });
@@ -266,7 +309,7 @@ describe('withCategoryMeta', () => {
 });
 
 describe('sanitizeCustomCategories', () => {
-  it('drops invalid, duplicate and built-in-colliding entries and repairs icon/colour', () => {
+  it('drops invalid and duplicate entries and repairs icon/colour', () => {
     const result = sanitizeCustomCategories([
       gym,
       { id: 'c1', name: 'Travel', icon: 'plane', color: CATEGORY_PALETTE[2].dark },
@@ -278,10 +321,10 @@ describe('sanitizeCustomCategories', () => {
       null,
       'text',
     ]);
-    expect(result.map((c) => c.name)).toEqual(['Gym', 'Travel', 'Odd']);
-    expect(new Set(result.map((c) => c.id)).size).toBe(3);
-    expect(result[2].icon).toBe(FALLBACK_CATEGORY_ICON);
-    expect(CATEGORY_PALETTE.some((p) => p.dark === result[2].color)).toBe(true);
+    expect(result.map((c) => c.name)).toEqual(['Gym', 'Travel', 'Food', 'Odd']);
+    expect(new Set(result.map((c) => c.id)).size).toBe(4);
+    expect(result[3].icon).toBe(FALLBACK_CATEGORY_ICON);
+    expect(CATEGORY_PALETTE.some((p) => p.dark === result[3].color)).toBe(true);
   });
 
   it('returns an empty list for non-arrays', () => {
@@ -300,27 +343,130 @@ describe('curated options', () => {
 });
 
 describe('useCategoriesStore', () => {
-  beforeEach(() => useCategoriesStore.setState({ customs: [] }));
+  beforeEach(() => useCategoriesStore.setState({ customs: DEFAULT_CATEGORIES.map((c) => ({ ...c })) }));
 
   it('adds, updates and deletes with validation', () => {
     const store = useCategoriesStore.getState();
     const added = store.addCategory({ name: 'Gym', icon: 'dumbbell', color: CATEGORY_PALETTE[0].dark });
     expect(added.ok).toBe(true);
     expect(store.addCategory({ name: 'gym', icon: 'cart', color: CATEGORY_PALETTE[1].dark }).ok).toBe(false);
-    expect(useCategoriesStore.getState().customs).toHaveLength(1);
+    expect(useCategoriesStore.getState().customs).toHaveLength(DEFAULT_CATEGORIES.length + 1);
 
     const id = added.ok ? added.category.id : '';
     expect(useCategoriesStore.getState().updateCategory(id, { name: 'Rent' }).ok).toBe(false);
     expect(useCategoriesStore.getState().updateCategory(id, { color: CATEGORY_PALETTE[4].dark }).ok).toBe(true);
-    expect(useCategoriesStore.getState().customs[0]).toMatchObject({ name: 'Gym', color: CATEGORY_PALETTE[4].dark });
+    expect(useCategoriesStore.getState().customs.find((c) => c.id === id)).toMatchObject({ name: 'Gym', color: CATEGORY_PALETTE[4].dark });
 
     useCategoriesStore.getState().deleteCategory(id);
-    expect(useCategoriesStore.getState().customs).toEqual([]);
+    expect(useCategoriesStore.getState().customs).toEqual(DEFAULT_CATEGORIES);
+  });
+
+  it('edits and deletes a default like any other category', () => {
+    const store = useCategoriesStore.getState();
+    expect(store.updateCategory('default_rent', { name: 'Ghar', icon: 'home', color: CATEGORY_PALETTE[6].dark }).ok).toBe(true);
+    expect(useCategoriesStore.getState().customs[1]).toMatchObject({ id: 'default_rent', name: 'Ghar', icon: 'home', builtin: 'Rent' });
+    useCategoriesStore.getState().deleteCategory('default_food');
+    expect(useCategoriesStore.getState().customs.map((c) => c.name)).toEqual(['Ghar', 'Bills', 'Transport', 'Other']);
   });
 
   it('replaceAll sanitises whatever it is given', () => {
     useCategoriesStore.getState().replaceAll([gym, { name: 'Food' }, 7]);
-    expect(useCategoriesStore.getState().customs.map((c) => c.name)).toEqual(['Gym']);
+    expect(useCategoriesStore.getState().customs.map((c) => c.name)).toEqual(['Gym', 'Food']);
+  });
+
+  it('replaceAll seeds the defaults for a legacy backup', () => {
+    useCategoriesStore.getState().replaceAll([gym], false);
+    expect(useCategoriesStore.getState().customs.map((c) => c.name)).toEqual(['Food', 'Rent', 'Bills', 'Transport', 'Other', 'Gym']);
+  });
+
+  it('restoreCategory puts a deleted category back at its old position', () => {
+    const rent = useCategoriesStore.getState().customs[1];
+    useCategoriesStore.getState().deleteCategory(rent.id);
+    useCategoriesStore.getState().restoreCategory(rent, 1);
+    expect(useCategoriesStore.getState().customs).toEqual(DEFAULT_CATEGORIES);
+  });
+
+  it('restoreCategory skips a name that was re-added before undo', () => {
+    const rent = useCategoriesStore.getState().customs[1];
+    useCategoriesStore.getState().deleteCategory(rent.id);
+    expect(useCategoriesStore.getState().addCategory({ name: 'rent', icon: 'tag', color: CATEGORY_PALETTE[0].dark }).ok).toBe(true);
+    const before = useCategoriesStore.getState().customs;
+    useCategoriesStore.getState().restoreCategory(rent, 1);
+    expect(useCategoriesStore.getState().customs).toBe(before);
+    expect(useCategoriesStore.getState().customs.filter((c) => c.name.toLowerCase() === 'rent')).toHaveLength(1);
+  });
+
+  it('restoreCategory respects the category limit', () => {
+    const rent = useCategoriesStore.getState().customs[1];
+    useCategoriesStore.getState().deleteCategory(rent.id);
+    const fillers = Array.from({ length: MAX_CUSTOM_CATEGORIES - useCategoriesStore.getState().customs.length }, (_, i) => ({
+      id: `filler_${i}`,
+      name: `Filler ${i}`,
+      icon: 'tag' as const,
+      color: CATEGORY_PALETTE[0].dark,
+    }));
+    useCategoriesStore.setState({ customs: [...useCategoriesStore.getState().customs, ...fillers] });
+    useCategoriesStore.getState().restoreCategory(rent, 1);
+    expect(useCategoriesStore.getState().customs).toHaveLength(MAX_CUSTOM_CATEGORIES);
+    expect(useCategoriesStore.getState().customs.some((c) => c.id === rent.id)).toBe(false);
+  });
+});
+
+describe('default category seeding', () => {
+  it('starts a fresh install with the defaults in order, Food first', () => {
+    expect(migrateCategories(undefined)).toEqual({ customs: DEFAULT_CATEGORIES, defaultsVersion: CATEGORY_DEFAULTS_VERSION });
+    expect(DEFAULT_CATEGORIES[0]).toMatchObject({ id: 'default_food', name: 'Food', icon: 'utensils' });
+  });
+
+  it('migrates existing users once, keeping their custom categories after the defaults', () => {
+    const migrated = migrateCategories({ customs: [gym, urdu] });
+    expect(migrated.customs.map((c) => c.id)).toEqual([...DEFAULT_CATEGORIES.map((c) => c.id), 'c1', 'c2']);
+    expect(migrated.defaultsVersion).toBe(CATEGORY_DEFAULTS_VERSION);
+  });
+
+  it('does not bring deleted defaults back once seeded', () => {
+    const kept = [gym, ...DEFAULT_CATEGORIES.filter((c) => c.name !== 'Food')];
+    const migrated = migrateCategories({ customs: kept, defaultsVersion: CATEGORY_DEFAULTS_VERSION });
+    expect(migrated.customs.map((c) => c.name)).not.toContain('Food');
+    expect(migrated.customs).toHaveLength(kept.length);
+  });
+
+  it('keeps edits to defaults across a reload', () => {
+    const edited = DEFAULT_CATEGORIES.map((c) => (c.id === 'default_food' ? { ...c, name: 'Khana', icon: 'coffee' as const } : c));
+    const migrated = migrateCategories(JSON.parse(JSON.stringify({ customs: edited, defaultsVersion: CATEGORY_DEFAULTS_VERSION })));
+    expect(migrated.customs[0]).toEqual({ id: 'default_food', name: 'Khana', icon: 'coffee', color: CATEGORY_META.Food.color, builtin: 'Food' });
+  });
+
+  it('moves a seeded Food default off the old cup icon without re-seeding deleted defaults', () => {
+    const old = DEFAULT_CATEGORIES.filter((c) => c.name !== 'Rent').map((c) => (c.id === 'default_food' ? { ...c, icon: 'coffee' as const } : c));
+    const migrated = migrateCategories({ customs: old, defaultsVersion: 1 });
+    expect(migrated.customs[0]).toMatchObject({ id: 'default_food', icon: 'utensils' });
+    expect(migrated.customs.map((c) => c.name)).not.toContain('Rent');
+    expect(migrated.defaultsVersion).toBe(CATEGORY_DEFAULTS_VERSION);
+  });
+
+  it('gives a seeded Other default its own icon instead of the Bills bolt', () => {
+    const old = DEFAULT_CATEGORIES.map((c) => (c.builtin === 'Other' ? { ...c, icon: 'zap' as const } : c));
+    const migrated = migrateCategories({ customs: old, defaultsVersion: 2 });
+    expect(migrated.customs.find((c) => c.builtin === 'Other')?.icon).toBe('tag');
+    expect(migrated.customs.find((c) => c.builtin === 'Bills')?.icon).toBe('zap');
+  });
+
+  it('seedDefaultCategories skips defaults whose name is already taken', () => {
+    const own: CustomCategory = { id: 'mine', name: 'food', icon: 'cart', color: CATEGORY_PALETTE[0].dark };
+    expect(seedDefaultCategories([own]).filter((c) => categoryKeyOf(c) === 'food')).toEqual([own]);
+  });
+
+  it('seedDefaultCategories never drops user categories when near the cap', () => {
+    const many: CustomCategory[] = Array.from({ length: MAX_CUSTOM_CATEGORIES - 2 }, (_, i) => ({
+      id: `u${i}`,
+      name: `Mine ${i}`,
+      icon: 'cart',
+      color: CATEGORY_PALETTE[0].dark,
+    }));
+    const seeded = seedDefaultCategories(many);
+    expect(seeded).toHaveLength(MAX_CUSTOM_CATEGORIES);
+    expect(many.every((c) => seeded.some((s) => s.id === c.id))).toBe(true);
   });
 });
 
@@ -339,12 +485,31 @@ describe('backup compatibility', () => {
   });
 
   it('accepts and sanitises custom categories', () => {
-    const payload = { ...base, customCategories: [gym, { id: 'z', name: 'Other', icon: 'cart', color: 'x' }] };
+    const payload = { ...base, customCategories: [gym, { id: 'z', name: 'Other', icon: 'nope', color: 'x' }] };
     expect(isValidBackupPayload(payload)).toBe(true);
-    expect(customCategoriesForRestore(payload as unknown as BackupPayload)).toEqual([gym]);
+    expect(customCategoriesForRestore(payload as unknown as BackupPayload)).toEqual([
+      gym,
+      { id: 'z', name: 'Other', icon: FALLBACK_CATEGORY_ICON, color: CATEGORY_PALETTE[CATEGORY_PALETTE.length - 1].dark },
+    ]);
   });
 
   it('rejects a non-array customCategories field', () => {
     expect(isValidBackupPayload({ ...base, customCategories: 'nope' })).toBe(false);
+  });
+});
+
+describe('nextCategoryColor', () => {
+  it('skips colours already used by built-in and custom categories', () => {
+    const color = nextCategoryColor([...DEFAULT_CATEGORIES, gym]);
+    const used = new Set([...DEFAULT_CATEGORIES, gym].map((c) => c.color));
+    expect(used.has(color)).toBe(false);
+    expect(color).not.toBe(CATEGORY_META.Food.color);
+    expect(color).toBe(CATEGORY_PALETTE.find((p) => !used.has(p.dark))?.dark);
+  });
+
+  it('cycles to the least used colour once every colour is taken', () => {
+    const all = CATEGORY_PALETTE.map((p, i) => ({ color: p.dark, id: `a${i}` }));
+    expect(nextCategoryColor(all)).toBe(CATEGORY_PALETTE[0].dark);
+    expect(nextCategoryColor([...all, { color: CATEGORY_PALETTE[0].dark }])).toBe(CATEGORY_PALETTE[1].dark);
   });
 });

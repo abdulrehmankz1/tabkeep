@@ -6,12 +6,14 @@ jest.mock('react-native-reanimated', () => {
   const { View } = jest.requireActual('react-native');
   return {
     __esModule: true,
-    default: { View },
+    default: { View, createAnimatedComponent: (c: unknown) => c },
+    Easing: { bezier: () => ({}) },
     useAnimatedStyle: (fn: () => object) => fn(),
     useReducedMotion: () => true,
     useSharedValue: (v: number) => ({ get: () => v, set: () => {} }),
     withSpring: (v: number) => v,
     withTiming: (v: number) => v,
+    withSequence: (...a: unknown[]) => a[a.length - 1],
   };
 });
 jest.mock('lucide-react-native', () => ({ Delete: () => null }));

@@ -104,7 +104,7 @@ describe('statement row cap', () => {
     const html = buildStatementHtml(person(entries), opts);
     expect(html).not.toContain('>n0<');
     expect(html).toContain(`n${count - 1}`);
-    expect(html).toContain(`Showing the latest ${MAX_STATEMENT_ROWS} of ${count} entries`);
+    expect(html).toContain(`Latest ${MAX_STATEMENT_ROWS} of ${count} entries shown`);
     expect(html).toContain(`You will receive ${fmt(count)}`);
   });
 });
@@ -113,7 +113,7 @@ describe('sharePersonStatementPdf', () => {
   it('prints and shares a pdf', async () => {
     mockPrint.mockResolvedValue({ uri: 'file:///tmp/x.pdf' });
     await sharePersonStatementPdf(person([entry('1', 100, 'gave', 1)]));
-    expect(mockPrint).toHaveBeenCalledWith({ html: expect.stringContaining('Account Statement') });
+    expect(mockPrint).toHaveBeenCalledWith({ html: expect.stringContaining('Account statement') });
     expect(mockShare).toHaveBeenCalledWith(
       expect.stringContaining('.pdf'),
       expect.objectContaining({ mimeType: 'application/pdf', UTI: 'com.adobe.pdf' }),

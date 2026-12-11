@@ -1,0 +1,108 @@
+{
+  "c1_textInputs": {
+    "app/(tabs)/people.tsx::fixed-height<48": 1,
+    "app/(tabs)/people.tsx::no-minHeight": 1,
+    "app/(tabs)/people.tsx::no-maxLength": 1,
+    "app/add-person.tsx::no-maxLength": 1,
+    "app/log-sheet-columns.tsx::no-minHeight": 1,
+    "app/log-sheet-columns.tsx::no-maxFontSizeMultiplier": 2,
+    "app/log-sheet-columns.tsx::minHeight<48": 1,
+    "app/log-sheet-merge.tsx::no-minHeight": 1,
+    "app/log-sheet-review.tsx::no-minHeight": 1,
+    "app/log-sheet-review.tsx::no-maxLength": 1,
+    "app/log-sheet-review.tsx::no-maxFontSizeMultiplier": 1,
+    "app/profile.tsx::no-maxLength": 1,
+    "app/receipt-review.tsx::no-minHeight": 1,
+    "app/receipt-review.tsx::no-maxLength": 2,
+    "app/receipt-review.tsx::minHeight<48": 1,
+    "src/components/CategoryPicker.tsx::no-minHeight": 1,
+    "src/components/LogRowCard.tsx::minHeight<48": 3,
+    "src/components/LogRowCard.tsx::no-maxLength": 4,
+    "src/components/LogRowCard.tsx::no-maxFontSizeMultiplier": 4,
+    "src/components/LogRowCard.tsx::no-minHeight": 1
+  },
+  "c2_fontSizeHardCoded": {
+    "app/log-sheet/[id].tsx::fontSize:19": 2,
+    "app/log-sheet/[id].tsx::fontSize:13.5": 3,
+    "app/log-sheet/[id].tsx::fontSize:14.5": 2,
+    "app/log-sheet/[id].tsx::fontSize:13": 1
+  },
+  "c3_touchTargetSize": {
+    "app/(tabs)/reports.tsx::Pressable:no-height(noteWrap,notePressed)": 1,
+    "app/(tabs)/reports.tsx::Pressable:no-height(band,lastRow,rowPressed)": 1,
+    "app/about.tsx::Pressable:height:40": 1,
+    "app/log-sheet-batch.tsx::Pressable:no-style": 3,
+    "app/log-sheet-columns.tsx::Pressable:height:32": 4,
+    "app/log-sheet-columns.tsx::Pressable:height:36": 1,
+    "app/log-sheet-merge.tsx::Pressable:no-style": 1,
+    "app/log-sheet-merge.tsx::Pressable:height:32": 2,
+    "app/log-sheet-review.tsx::Pressable:no-style": 1,
+    "app/log-sheet-review.tsx::Pressable:height:30": 1,
+    "app/log-sheet-review.tsx::Pressable:height:36": 1,
+    "app/log-sheet/[id].tsx::Pressable:no-style": 2,
+    "src/components/CameraScanner.tsx::Pressable:no-style": 2,
+    "src/components/CameraScanner.tsx::Pressable:no-height(sideButton)": 2,
+    "src/components/CameraScanner.tsx::Pressable:no-height(sideButton,disabled)": 1,
+    "src/components/CategoryPicker.tsx::Pressable:no-style": 1,
+    "src/components/ExpenseListShareCard.tsx::Pressable:height:40": 1,
+    "src/components/LogSheetTable.tsx::Pressable:no-height(cell,cellCheck,cellFixed)": 1,
+    "src/components/TimePickerSheet.tsx::Pressable:no-style": 1
+  },
+  "c3_iconButtonLabel": {
+    "app/log-sheet/[id].tsx::Pressable:icon-only-no-accessibilityLabel": 2
+  },
+  "c4_alertAlert": {},
+  "c5_longJsxText": {
+    "app/log-sheet-columns.tsx::Rename, reorder or hide": 1
+  },
+  "c6_hexColours": {
+    "app/log-sheet-review.tsx::#FFFFFF": 1,
+    "app/log-sheet-review.tsx::#000000": 1,
+    "app/log-sheet/[id].tsx::#FFFFFF": 1,
+    "src/components/AutoCaptureUI.tsx::#FFFFFF": 2,
+    "src/components/AutoCaptureUI.tsx::#D4F66A": 1,
+    "src/components/PhotoEditor.tsx::#FFFFFF": 5,
+    "src/components/PhotoEditor.tsx::#D4F66A": 4,
+    "src/components/PhotoEditor.tsx::#000000": 1,
+    "src/components/ZoomableImage.tsx::#FFFFFF": 2
+  },
+  "c6_retiredTokens": {
+    "app/(tabs)/reports.tsx::foil": 3,
+    "app/log-sheets.tsx::foil": 1,
+    "app/log-sheets.tsx::foilSoft": 2,
+    "app/receipt-review.tsx::foil": 3,
+    "app/receipt-review.tsx::foilSoft": 2,
+    "src/theme/colors.ts::foil": 2,
+    "src/theme/colors.ts::foilSoft": 2,
+    "src/theme/colors.ts::ledgerMargin": 2,
+    "src/theme/colors.ts::keyEdge": 2,
+    "src/theme/colors.ts::keyHighlight": 2,
+    "src/theme/colors.ts::pressEdge": 2,
+    "src/theme/colors.ts::stamp": 2
+  },
+  "c8_handRolledPrimaryButtons": {
+    "app/(tabs)/account.tsx::Pressable:syncButton,syncButtonDisabled,pressed": 1,
+    "app/add-expense.tsx::Pressable:saveButton,saveButtonCompact,saveButtonDisabled,saveButtonPressed": 1,
+    "app/log-sheet-batch.tsx::Pressable:primary,flex": 2,
+    "app/log-sheet-columns.tsx::Pressable:doneButton": 1,
+    "app/log-sheet-columns.tsx::Pressable:addButton,disabled": 1,
+    "app/log-sheet-merge.tsx::Pressable:primaryButton,disabled": 1,
+    "app/log-sheet-review.tsx::Pressable:headerSave": 1,
+    "app/log-sheet-review.tsx::Pressable:saveButton": 2,
+    "app/log-sheets.tsx::Pressable:primaryButton": 1,
+    "app/receipt-review.tsx::Pressable:confirmButton,confirmButtonPressed": 1,
+    "app/report-detail.tsx::Pressable:shareButton,sharePressed,shareBusy": 1,
+    "src/components/CategoryPicker.tsx::Pressable:saveButton,saveButtonDisabled,saveButtonPressed": 1,
+    "src/components/ConfirmDialog.tsx::Pressable:button,buttonStacked,confirmButton,confirmButtonDestructive,pressed": 1,
+    "src/components/EmptyState.tsx::Pressable:cta,pressed": 1,
+    "src/components/TimePickerSheet.tsx::Pressable:doneButton,doneButtonPressed": 1,
+    "src/components/people/PersonEmptyTimeline.tsx::KeyButton:cta": 1,
+    "src/components/ui/Chip.tsx::Pressable:chip,pressed": 1,
+    "src/components/ui/Pill.tsx::PressableScale:pill,selected": 1
+  },
+  "c9_fontFamilyLiterals": {},
+  "c9_lucideImports": {
+    "src/components/NumericKeypad.tsx::lucide": 1
+  },
+  "c9_editorialHex": {}
+}

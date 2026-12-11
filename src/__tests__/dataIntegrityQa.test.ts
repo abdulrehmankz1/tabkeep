@@ -366,7 +366,7 @@ describe('settings and categories persistence', () => {
   it('categories store drops corrupt persisted entries instead of crashing', async () => {
     await AsyncStorage.setItem('tabkeep-categories', JSON.stringify({ state: { customs: 'garbage' }, version: 0 }));
     await useCategoriesStore.persist.rehydrate();
-    expect(useCategoriesStore.getState().customs).toEqual([]);
+    expect(useCategoriesStore.getState().customs.map((c) => c.name)).toEqual(['Food', 'Rent', 'Bills', 'Transport', 'Other']);
   });
   it('settings migrate from an old version keeps currency/theme and sets language', async () => {
     await AsyncStorage.setItem('tabkeep-settings', JSON.stringify({ state: { currencyCode: 'USD', themePreference: 'light' }, version: 0 }));

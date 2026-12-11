@@ -37,7 +37,7 @@ jest.mock('react-native-reanimated', () => {
 
 import { useAppFlowStore } from '../store/useAppFlowStore';
 import { useSyncStore } from '../store/useSyncStore';
-import { formatLastSynced, getSyncPillKind, SyncStatusPill } from '../components/SyncStatusPill';
+import { formatLastSynced, getSyncPillKind, isSyncDotVisible, SyncStatusPill } from '../components/SyncStatusPill';
 
 function texts(node: ReactTestRenderer): string {
   return JSON.stringify(node.toJSON());
@@ -81,44 +81,50 @@ describe('formatLastSynced', () => {
   });
 });
 
-describe('SyncStatusPill', () => {
+describe('SyncDot (SyncStatusPill)', () => {
   beforeEach(() => {
     mockLocalAuth = false;
     mockSyncNow.mockClear();
   });
 
   it.each([
-    [true, 'syncing', false, 'Syncing…'],
-    [true, 'synced', false, 'Online · synced'],
     [true, 'offline', false, 'Offline'],
     [true, 'offline', true, 'Offline · will sync later'],
-    [true, 'error', false, 'Sync problem'],
-    [true, 'idle', false, 'Connecting…'],
-    [false, 'synced', false, 'Saved on this phone'],
+    [true, 'error', false, 'Sync failed'],
   ] as const)('signedIn=%s status=%s pending=%s shows %s', (signedIn, status, pending, label) => {
     setup(signedIn, status, pending);
-    expect(texts(render())).toContain(label);
+    const r = render();
+    expect(texts(r)).toContain(label);
+    expect(r.root.findAllByProps({ testID: 'sync-pill-dot' }).length).toBeGreaterThan(0);
   });
 
-  it('shows local label in local-auth mode', () => {
+  it.each([
+    [true, 'syncing', false],
+    [true, 'synced', false],
+    [true, 'idle', false],
+    [false, 'synced', false],
+  ] as const)('hides for signedIn=%s status=%s', (signedIn, status, pending) => {
+    setup(signedIn, status, pending);
+    expect(render().toJSON()).toBeNull();
+  });
+
+  it('hides in local-auth mode', () => {
     mockLocalAuth = true;
-    setup(true, 'synced');
-    expect(texts(render())).toContain('Saved on this phone');
+    setup(true, 'offline');
+    expect(render().toJSON()).toBeNull();
   });
 
-  it('syncs on press when idle-capable, not while syncing or local', () => {
-    setup(true, 'synced');
+  it('isSyncDotVisible only for offline, offline-pending and error', () => {
+    expect(isSyncDotVisible('offline')).toBe(true);
+    expect(isSyncDotVisible('offlinePending')).toBe(true);
+    expect(isSyncDotVisible('error')).toBe(true);
+    for (const k of ['local', 'connecting', 'syncing', 'synced'] as const) expect(isSyncDotVisible(k)).toBe(false);
+  });
+
+  it('syncs on press when the dot is shown', () => {
+    setup(true, 'error');
     const r = render();
     act(() => r.root.findByProps({ accessibilityRole: 'button' }).props.onPress());
-    expect(mockSyncNow).toHaveBeenCalledTimes(1);
-
-    setup(true, 'syncing');
-    const busy = render();
-    expect(busy.root.findAllByProps({ accessibilityRole: 'button' })).toHaveLength(0);
-
-    setup(false, 'idle');
-    const local = render();
-    expect(local.root.findAllByProps({ accessibilityRole: 'button' })).toHaveLength(0);
     expect(mockSyncNow).toHaveBeenCalledTimes(1);
   });
 });

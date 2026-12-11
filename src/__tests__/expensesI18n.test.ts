@@ -1,6 +1,6 @@
 import { NAMESPACES, translate } from '../i18n';
 import { dayLabelForIso, isoDateFor } from '../lib/dateGroup';
-import { BUILT_IN_CATEGORY_NAMES, resolveCategory } from '../lib/categories';
+import { BUILT_IN_CATEGORY_NAMES, DEFAULT_CATEGORIES, resolveCategory } from '../lib/categories';
 import { useDialogStore } from '../store/useDialogStore';
 import { confirmMoveToBin, confirmPermanentDelete } from '../store/useExpensesStore';
 import { confirmMoveToBinPerson } from '../store/usePeopleStore';
@@ -43,7 +43,7 @@ describe('language-dependent behaviour', () => {
     };
     for (const lang of ['en', 'ur'] as const) {
       useSettingsStore.getState().setLanguage(lang);
-      const labels = BUILT_IN_CATEGORY_NAMES.map((n) => resolveCategory(n, [], false).label);
+      const labels = BUILT_IN_CATEGORY_NAMES.map((n) => resolveCategory(n, DEFAULT_CATEGORIES, false).label);
       expect(labels).toEqual(expected[lang]);
     }
   });
@@ -87,8 +87,8 @@ describe('language-dependent behaviour', () => {
     expect(dayLabelForIso(todayIso)).toBe('Today');
     expect(dayLabelForIso(yesterdayIso)).toBe('Yesterday');
     useSettingsStore.getState().setLanguage('ur');
-    expect(dayLabelForIso(todayIso)).toBe('Aaj');
-    expect(dayLabelForIso(yesterdayIso)).toBe('Kal');
+    expect(dayLabelForIso(todayIso)).toBe('Today');
+    expect(dayLabelForIso(yesterdayIso)).toBe('Yesterday');
     expect(dayLabelForIso('2025-03-05')).toBe('5 Mar');
     expect(dayLabelForIso('garbage')).toBe('garbage');
   });

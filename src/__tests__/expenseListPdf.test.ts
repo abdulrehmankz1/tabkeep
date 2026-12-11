@@ -48,6 +48,6 @@ describe('expenseListPdf', () => {
     const list = Array.from({ length: MAX_PDF_ROWS + 10 }, () => e({ amount: -100 }));
     const html = buildExpenseListHtml(list, base);
     expect(html).toContain(`Rs ${(((MAX_PDF_ROWS + 10) * 100) / 100).toFixed(2)}`);
-    expect(html).toContain('Showing the latest');
+    expect(html).toContain('entries shown');
   });
 });

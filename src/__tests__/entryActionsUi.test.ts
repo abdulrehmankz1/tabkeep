@@ -3,6 +3,25 @@ import { act, create, ReactTestRenderer } from 'react-test-renderer';
 
 jest.mock('../components/icons', () => ({ Icon: () => null }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+jest.mock('react-native-reanimated', () => {
+  const { View } = require('react-native');
+  const chain = { duration: () => chain, easing: () => chain };
+  return {
+    __esModule: true,
+    default: { View, createAnimatedComponent: (c: unknown) => c },
+    Easing: { bezier: () => ({}) },
+    FadeIn: chain,
+    FadeOut: chain,
+    SlideInDown: chain,
+    SlideOutDown: chain,
+    useReducedMotion: () => true,
+    useSharedValue: (v: number) => ({ value: v, get: () => v, set: () => undefined }),
+    useAnimatedStyle: () => ({}),
+    withRepeat: (v: unknown) => v,
+    withTiming: (v: unknown) => v,
+    cancelAnimation: () => undefined,
+  };
+});
 
 import { EntryActionsSheet } from '../components/people/EntryActionsSheet';
 import {
@@ -85,8 +104,21 @@ describe('EntryActionsSheet', () => {
   it('invokes the option handler on press', () => {
     const onPress = jest.fn();
     const r = render(true, onPress);
-    const btn = r.root.findAll((n) => n.props.accessibilityLabel === 'Edit entry' && typeof n.props.onPress === 'function')[0];
+    const btn = r.root.findAll((n) => n.props.testID === 'option-edit' && typeof n.props.onPress === 'function')[0];
     act(() => btn.props.onPress());
     expect(onPress).toHaveBeenCalled();
+  });
+
+  it('renders the options as one grouped list with a red delete row and no tinted fills', () => {
+    const r = render(true);
+    const labels = r.root
+      .findAll((n) => typeof n.props.testID === 'string' && n.props.testID.startsWith('option-') && typeof n.props.onPress === 'function')
+      .map((n) => n.props.testID);
+    expect(labels).toEqual(['option-edit', 'option-delete']);
+    expect(JSON.stringify(r.toJSON())).not.toMatch(/moneyOutSoft|moneyInSoft/);
+  });
+
+  it('renders nothing when hidden', () => {
+    expect(JSON.stringify(render(false).toJSON())).not.toContain('Edit entry');
   });
 });

@@ -100,6 +100,14 @@ describe('batchQueue', () => {
     expect(Q.removeItem(q, 'p2').items.map((i) => i.id)).toEqual(['p1']);
   });
 
+  it('restores a removed item at its old index', () => {
+    const q = seed(3);
+    const removed = q.items[1];
+    const restored = Q.restoreItem(Q.removeItem(q, removed.id), removed, 1);
+    expect(restored.items.map((i) => i.id)).toEqual(q.items.map((i) => i.id));
+    expect(Q.restoreItem(q, removed, 1).items).toHaveLength(3);
+  });
+
   it('summarizes and reports finished', () => {
     let q = seed(3);
     q = Q.finishItem(Q.startItem(q, 'p1', 0), 'p1', { ok: true, sheetId: 'a', checkCount: 0 }, 1);

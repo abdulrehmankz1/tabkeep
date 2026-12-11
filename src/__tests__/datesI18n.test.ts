@@ -8,10 +8,10 @@ describe('date labels per language', () => {
 
   it('labels today and yesterday', () => {
     expect(dateGroupFor(today, 'en')).toBe('Today');
-    expect(dateGroupFor(today, 'ur')).toBe('Aaj');
+    expect(dateGroupFor(today, 'ur')).toBe('Today');
     expect(dateGroupFor(yesterday, 'en')).toBe('Yesterday');
-    expect(dateGroupFor(yesterday, 'ur')).toBe('Kal');
-    expect(formatDisplayDate(today, 'ur')).toBe('Aaj');
+    expect(dateGroupFor(yesterday, 'ur')).toBe('Yesterday');
+    expect(formatDisplayDate(today, 'ur')).toBe('Today');
     expect(formatDisplayDate(today, 'en')).toBe('Today');
   });
 
@@ -24,15 +24,15 @@ describe('date labels per language', () => {
   });
 
   it('labels iso dates in both languages', () => {
-    expect(labelForIsoDate('2026-12-08', '2026-12-08', 'ur')).toBe('Aaj');
-    expect(labelForIsoDate('2026-12-07', '2026-12-08', 'ur')).toBe('Kal');
+    expect(labelForIsoDate('2026-12-08', '2026-12-08', 'ur')).toBe('Today');
+    expect(labelForIsoDate('2026-12-07', '2026-12-08', 'ur')).toBe('Yesterday');
     expect(labelForIsoDate('2026-11-30', '2026-12-08', 'ur')).toBe('30 Nov');
     expect(labelForIsoDate('2025-11-30', '2026-12-08', 'en')).toBe('30 Nov 2025');
   });
 
   it('uses the stored language when none is given', () => {
     useSettingsStore.getState().setLanguage('ur');
-    expect(labelForIsoDate('2026-12-08', '2026-12-08')).toBe('Aaj');
+    expect(labelForIsoDate('2026-12-08', '2026-12-08')).toBe('Today');
     useSettingsStore.getState().setLanguage('en');
     expect(labelForIsoDate('2026-12-08', '2026-12-08')).toBe('Today');
   });
@@ -41,7 +41,7 @@ describe('date labels per language', () => {
     const entries = [
       { id: '1', amount: 100, direction: 'gave' as const, note: '', time: '1:00 PM', date: '2026-12-07', occurredAt: 1 },
     ];
-    expect(lastActivityLabel(entries, '2026-12-08', 'ur')).toBe('Kal');
+    expect(lastActivityLabel(entries, '2026-12-08', 'ur')).toBe('Yesterday');
     expect(lastActivityLabel(entries, '2026-12-08', 'en')).toBe('Yesterday');
   });
 });
