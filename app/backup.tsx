@@ -1,18 +1,24 @@
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LedgerRow, LedgerSection } from '../src/components/ledger/LedgerList';
-import { ScreenHeader } from '../src/components/ledger/ScreenHeader';
+import {
+  PageTitle,
+  SettingsGroup,
+  SettingsNote,
+  SettingsRow,
+  TILE_INSET,
+} from '../src/components/settings/SettingsList';
+import { FadeInUpView } from '../src/components/motion/FadeInUpView';
+import { ScreenHeader } from '../src/components/ui';
+import { useT } from '../src/i18n';
 import { exportBackup, importBackup } from '../src/lib/backup';
 import { haptics } from '../src/lib/haptics';
 import { useDialogStore } from '../src/store/useDialogStore';
-import { spacing, textStyles, ThemeColors, useTheme } from '../src/theme';
-import { useT } from '../src/i18n';
+import { spacing, useTheme } from '../src/theme';
 
 export default function Backup() {
   const t = useT();
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
   const [busy, setBusy] = useState<'export' | 'import' | null>(null);
   const [lastBackupAt, setLastBackupAt] = useState<Date | null>(null);
 
@@ -69,59 +75,54 @@ export default function Backup() {
     }
   }
 
-  const exportSub =
+  const exportMeta =
     busy === 'export'
       ? t('backup.creating')
       : lastBackupAt
-        ? t('backup.last', { time: lastBackupAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) })
+        ? t('backup.last', {
+            time: lastBackupAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+          })
         : t('backup.backupNowDesc');
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScreenHeader title={t('account.syncBackup')} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.note}>{t('backup.note')}</Text>
-        <LedgerSection>
-          <LedgerRow
-            icon="arrowout"
-            iconColor={colors.brand}
-            title={t('backup.backupNow')}
-            subtitle={exportSub}
-            onPress={handleExport}
-            disabled={!!busy}
-            trailing={busy === 'export' ? <ActivityIndicator color={colors.brand} /> : undefined}
-          />
-          <LedgerRow
-            icon="arrowin"
-            iconColor={colors.moneyOut}
-            title={t('backup.restore')}
-            subtitle={busy === 'import' ? t('backup.restoring') : t('backup.restoreDesc')}
-            onPress={handleImport}
-            disabled={!!busy}
-            trailing={busy === 'import' ? <ActivityIndicator color={colors.brand} /> : undefined}
-          />
-        </LedgerSection>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.bgPrimary }]} edges={['top']}>
+      <ScreenHeader />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <PageTitle title={t('account.syncBackup')} />
+        <FadeInUpView index={0}>
+          <SettingsGroup style={styles.list} inset={TILE_INSET}>
+            <SettingsRow
+              icon="download"
+              title={t('backup.backupNow')}
+              meta={exportMeta}
+              onPress={handleExport}
+              disabled={!!busy}
+              trailing={
+                busy === 'export' ? <ActivityIndicator color={colors.textPrimary} /> : undefined
+              }
+            />
+            <SettingsRow
+              icon="rotateccw"
+              title={t('backup.restore')}
+              meta={busy === 'import' ? t('backup.restoring') : t('backup.restoreDesc')}
+              onPress={handleImport}
+              disabled={!!busy}
+              trailing={
+                busy === 'import' ? <ActivityIndicator color={colors.textPrimary} /> : undefined
+              }
+            />
+          </SettingsGroup>
+        </FadeInUpView>
+        <FadeInUpView index={1}>
+          <SettingsNote>{t('backup.note')}</SettingsNote>
+        </FadeInUpView>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.paper,
-    },
-    content: {
-      paddingHorizontal: spacing.md,
-      paddingBottom: spacing.xl,
-    },
-    note: {
-      ...textStyles.caption,
-      fontSize: 14,
-      lineHeight: 19,
-      color: colors.textSecondary,
-      marginTop: spacing.xs,
-      marginBottom: -spacing.sm,
-    },
-  });
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { paddingHorizontal: spacing.screen, paddingBottom: spacing.xl },
+  list: { marginTop: spacing.md },
+});

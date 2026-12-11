@@ -1,10 +1,7 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Icon } from '../src/components/icons';
-import { DoubleRule } from '../src/components/ledger/LedgerList';
-import { ScreenHeader } from '../src/components/ledger/ScreenHeader';
+import { ActionButton, AppText, Card, GroupHeader, IconButton, Row, ScreenHeader } from '../src/components/ui';
 import {
   applyKey,
   autoComplete,
@@ -20,18 +17,7 @@ import { useT } from '../src/i18n';
 import { haptics } from '../src/lib/haptics';
 import { safePush } from '../src/lib/navGuard';
 import { useCalculatorStore } from '../src/store/useCalculatorStore';
-import {
-  borderWidth,
-  fontFamily,
-  minTouchTarget,
-  motion,
-  radius,
-  spacing,
-  tabularNums,
-  textStyles,
-  ThemeColors,
-  useTheme,
-} from '../src/theme';
+import { maxFontScale, radius, spacing, tabularNums, textStyles, ThemeColors, useTheme } from '../src/theme';
 
 type KeyKind = 'digit' | 'operator' | 'action' | 'equals';
 
@@ -205,79 +191,72 @@ export default function Calculator() {
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <ScreenHeader
         title={t('calculator.title')}
+        titleRole="title"
         backLabel={t('calculator.back')}
         right={
-          <Pressable
+          <IconButton
+            icon={showHistory ? 'x' : 'history'}
+            iconSize={22}
             onPress={() => {
               haptics.select();
               setShowHistory((v) => !v);
             }}
-            style={({ pressed }) => [styles.iconBtn, (pressed || showHistory) && styles.iconBtnOn]}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: showHistory }}
             accessibilityLabel={showHistory ? t('calculator.closeHistory') : t('calculator.openHistory')}
-          >
-            <Icon name={showHistory ? 'x' : 'clock'} size={20} color={colors.textPrimary} />
-          </Pressable>
+          />
         }
       />
 
       <View style={styles.top}>
         {showHistory ? (
           <View style={styles.historyPanel}>
-            <View style={styles.historyHeader}>
-              <Text style={styles.historyTitle} accessibilityRole="header">
-                {t('calculator.recent')}
-              </Text>
-              {history.length > 0 && (
-                <Pressable
-                  onPress={() => {
-                    haptics.warning();
-                    clearHistory();
-                  }}
-                  style={styles.clearBtn}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.clearText}>{t('calculator.clearHistory')}</Text>
-                </Pressable>
-              )}
-            </View>
+            <GroupHeader
+              title={t('calculator.recent')}
+              right={
+                history.length > 0 ? (
+                  <ActionButton
+                    size="sm"
+                    variant="danger"
+                    label={t('calculator.clearHistory')}
+                    onPress={() => {
+                      haptics.warning();
+                      clearHistory();
+                    }}
+                  />
+                ) : undefined
+              }
+            />
             {history.length === 0 ? (
-              <Text style={styles.emptyText}>{t('calculator.noHistory')}</Text>
+              <AppText variant="caption" tone="tertiary" align="center" style={styles.emptyText}>
+                {t('calculator.noHistory')}
+              </AppText>
             ) : (
-              <ScrollView showsVerticalScrollIndicator={false}>
-                {history.map((entry, index) => (
-                  <Pressable
-                    key={entry.id}
-                    onPress={() => reuse(entry.result)}
-                    style={({ pressed }) => [
-                      styles.historyRow,
-                      index < history.length - 1 && styles.historyRuled,
-                      pressed && styles.historyRowPressed,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${formatExpression(entry.expression)} = ${formatNumber(entry.result)}`}
-                  >
-                    <Text style={styles.historyExpr} numberOfLines={1}>
-                      {formatExpression(entry.expression)}
-                    </Text>
-                    <View style={styles.historyResultCol}>
-                      <Text style={styles.historyResult} numberOfLines={1}>
-                        {formatNumber(entry.result)}
-                      </Text>
-                    </View>
-                  </Pressable>
-                ))}
+              <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                <Card>
+                  {history.map((entry) => (
+                    <Row
+                      key={entry.id}
+                      title={formatNumber(entry.result)}
+                      meta={formatExpression(entry.expression)}
+                      chevron={false}
+                      onPress={() => reuse(entry.result)}
+                      accessibilityLabel={`${formatExpression(entry.expression)} = ${formatNumber(entry.result)}`}
+                    />
+                  ))}
+                </Card>
               </ScrollView>
             )}
           </View>
         ) : (
           <View style={styles.display}>
-            <Text style={[styles.sub, subIsError && styles.subError]} numberOfLines={1}>
+            <Text
+              style={[styles.sub, { color: subIsError ? colors.moneyOut : colors.textSecondary }]}
+              maxFontSizeMultiplier={maxFontScale.numericSmall}
+            >
               {subText || ' '}
             </Text>
             <Text
               style={styles.main}
+              maxFontSizeMultiplier={maxFontScale.display}
               numberOfLines={2}
               adjustsFontSizeToFit
               minimumFontScale={0.4}
@@ -285,20 +264,14 @@ export default function Calculator() {
             >
               {mainText}
             </Text>
-            <View style={styles.rule}>
-              <DoubleRule tone="margin" />
-            </View>
-            <Pressable
-              onPress={useInExpense}
-              disabled={!amountRaw}
-              style={({ pressed }) => [styles.expenseBtn, !amountRaw && styles.expenseBtnDisabled, pressed && styles.expenseBtnPressed]}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !amountRaw }}
+            <ActionButton
+              label={t('calculator.useInExpense')}
               accessibilityLabel={t('calculator.useInExpenseA11y')}
-            >
-              <Icon name="plus" size={16} color={colors.brand} />
-              <Text style={styles.expenseBtnText}>{t('calculator.useInExpense')}</Text>
-            </Pressable>
+              icon="plus"
+              disabled={!amountRaw}
+              onPress={useInExpense}
+              style={styles.useBtn}
+            />
           </View>
         )}
       </View>
@@ -319,52 +292,31 @@ export default function Calculator() {
   );
 }
 
-const TRAVEL = 3;
-const RELEASE = { damping: 14, stiffness: 520, mass: 0.5 };
-
 const CalcKey = memo(function CalcKey({ def, onPress }: { def: KeyDef; onPress: (key: string) => void }) {
   const t = useT();
   const colors = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const reduceMotion = useReducedMotion();
-  const depth = useSharedValue(0);
-  const faceStyle = useAnimatedStyle(() => ({ transform: [{ translateY: depth.get() }] }));
-
-  const faceKind =
-    def.kind === 'equals' ? styles.eqFace : def.kind === 'operator' ? styles.opFace : def.kind === 'action' ? styles.fnFace : null;
-  const fg =
-    def.kind === 'equals'
-      ? colors.onAccent
-      : def.kind === 'operator'
-        ? colors.foil
-        : def.kind === 'action'
-          ? colors.textSecondary
-          : colors.textPrimary;
+  const equals = def.kind === 'equals';
+  const fg = equals ? colors.bgPrimary : def.kind === 'action' ? colors.textSecondary : colors.textPrimary;
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={def.a11y.startsWith('keypad.') ? t(def.a11y) : def.a11y}
-      onPressIn={() => depth.set(reduceMotion ? TRAVEL : withTiming(TRAVEL, { duration: motion.press }))}
-      onPressOut={() => depth.set(reduceMotion ? 0 : withSpring(0, RELEASE))}
       onPress={() => onPress(def.id)}
-      style={[styles.keyWell, def.kind === 'equals' && styles.eqWell]}
+      style={({ pressed }) => [
+        styles.key,
+        equals && styles.keyEquals,
+        def.kind === 'operator' && styles.keyOperator,
+        pressed && styles.keyPressed,
+      ]}
     >
-      <Animated.View style={[styles.keyFace, faceKind, faceStyle]}>
-        {def.kind !== 'operator' && def.kind !== 'equals' && <View style={styles.keyHighlight} pointerEvents="none" />}
-        <Text
-          style={[
-            styles.keyText,
-            { color: fg },
-            def.kind === 'operator' && styles.keyTextOperator,
-            def.kind === 'action' && styles.keyTextAction,
-            def.kind === 'equals' && styles.keyTextOperator,
-          ]}
-          allowFontScaling={false}
-        >
-          {def.label}
-        </Text>
-      </Animated.View>
+      <Text
+        style={[def.kind === 'operator' || equals ? styles.keyTextOperator : styles.keyText, { color: fg }]}
+        maxFontSizeMultiplier={maxFontScale.numericMedium}
+      >
+        {def.label}
+      </Text>
     </Pressable>
   );
 });
@@ -373,161 +325,46 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: colors.paper,
-    },
-    iconBtn: {
-      width: minTouchTarget,
-      height: minTouchTarget,
-      borderRadius: minTouchTarget / 2,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    iconBtnOn: {
-      backgroundColor: colors.raised,
+      backgroundColor: colors.bgPrimary,
     },
     top: {
       flex: 1,
-      paddingHorizontal: spacing.md,
+      paddingHorizontal: spacing.screen,
     },
     display: {
       flex: 1,
       justifyContent: 'flex-end',
       alignItems: 'flex-end',
       gap: spacing.xs,
-      paddingBottom: spacing.md - spacing.xs,
+      paddingBottom: spacing.md,
     },
     sub: {
-      color: colors.textSecondary,
-      fontSize: 18,
-      lineHeight: 22,
-      fontFamily: fontFamily.monoRegular,
-      textAlign: 'right',
+      ...textStyles.numericSmall,
       fontVariant: tabularNums.fontVariant,
-    },
-    subError: {
-      color: colors.moneyOut,
-      fontFamily: fontFamily.bodyMedium,
+      textAlign: 'right',
     },
     main: {
+      ...textStyles.display,
       color: colors.textPrimary,
-      fontSize: 54,
-      lineHeight: 62,
-      letterSpacing: -1,
-      fontFamily: fontFamily.monoSemiBold,
-      fontVariant: tabularNums.fontVariant,
       textAlign: 'right',
       alignSelf: 'stretch',
     },
-    rule: {
+    useBtn: {
       alignSelf: 'stretch',
-      marginTop: spacing.xs,
-      marginBottom: spacing.xs,
-    },
-    expenseBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs + 2,
-      minHeight: minTouchTarget,
-      paddingHorizontal: spacing.md,
-      borderRadius: radius.full,
-      borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
-      backgroundColor: colors.surface,
-      boxShadow: `0 2px 0 ${colors.keyEdge}`,
-    },
-    expenseBtnPressed: {
-      transform: [{ translateY: 2 }],
-      boxShadow: 'none',
-    },
-    expenseBtnDisabled: {
-      opacity: 0.4,
-      boxShadow: 'none',
-    },
-    expenseBtnText: {
-      color: colors.brand,
-      fontSize: 15,
-      fontFamily: fontFamily.bodySemiBold,
+      marginTop: spacing.sm,
     },
     historyPanel: {
       flex: 1,
-      backgroundColor: colors.surface,
-      borderRadius: radius.lg,
-      borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
-      paddingHorizontal: spacing.md - spacing.xs,
-      paddingTop: spacing.xs,
-      marginBottom: spacing.md - spacing.xs,
-    },
-    historyHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      minHeight: minTouchTarget,
-      borderBottomWidth: borderWidth.hairline,
-      borderBottomColor: colors.rule,
-    },
-    historyTitle: {
-      ...textStyles.label,
-      color: colors.textTertiary,
-    },
-    clearBtn: {
-      minHeight: minTouchTarget,
-      justifyContent: 'center',
-      paddingLeft: spacing.md,
-    },
-    clearText: {
-      color: colors.moneyOut,
-      fontSize: 14,
-      fontFamily: fontFamily.bodySemiBold,
+      paddingBottom: spacing.md,
     },
     emptyText: {
-      ...textStyles.body,
-      fontSize: 15,
-      color: colors.textTertiary,
-      textAlign: 'center',
       marginTop: spacing.lg,
-    },
-    historyRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      minHeight: 52,
-      marginHorizontal: -(spacing.md - spacing.xs),
-      paddingHorizontal: spacing.md - spacing.xs,
-    },
-    historyRuled: {
-      borderBottomWidth: borderWidth.hairline,
-      borderBottomColor: colors.ruleSoft,
-    },
-    historyRowPressed: {
-      backgroundColor: colors.raised,
-    },
-    historyExpr: {
-      ...textStyles.numericSmall,
-      fontSize: 14,
-      flex: 1,
-      color: colors.textTertiary,
-      textAlign: 'right',
-    },
-    historyResultCol: {
-      alignSelf: 'stretch',
-      justifyContent: 'center',
-      alignItems: 'flex-end',
-      minWidth: 96,
-      paddingLeft: spacing.sm,
-      borderLeftWidth: borderWidth.margin,
-      borderLeftColor: colors.ledgerMargin,
-    },
-    historyResult: {
-      ...textStyles.numeric,
-      fontSize: 18,
-      fontFamily: fontFamily.monoSemiBold,
-      color: colors.textPrimary,
     },
     pad: {
       flex: 1.5,
       maxHeight: 420,
-      paddingHorizontal: spacing.md,
+      paddingHorizontal: spacing.screen,
+      paddingTop: spacing.sm,
       paddingBottom: spacing.sm,
       gap: spacing.sm,
     },
@@ -536,57 +373,28 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: 'row',
       gap: spacing.sm,
     },
-    keyWell: {
+    key: {
       flex: 1,
-      minHeight: minTouchTarget,
-      borderRadius: radius.md,
-      backgroundColor: colors.keyEdge,
-    },
-    eqWell: {
-      backgroundColor: colors.pressEdge,
-    },
-    keyFace: {
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: TRAVEL,
-      borderRadius: radius.md,
+      minHeight: 48,
+      borderRadius: radius.card,
       backgroundColor: colors.key,
-      borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
       alignItems: 'center',
       justifyContent: 'center',
-      overflow: 'hidden',
     },
-    fnFace: {
-      backgroundColor: colors.raised,
+    keyOperator: {
+      backgroundColor: colors.bgSurface,
     },
-    opFace: {
-      backgroundColor: colors.foilSoft,
-      borderColor: colors.foilSoft,
+    keyEquals: {
+      backgroundColor: colors.textPrimary,
+      borderRadius: radius.button,
     },
-    eqFace: {
-      backgroundColor: colors.accent,
-      borderColor: colors.accent,
-    },
-    keyHighlight: {
-      position: 'absolute',
-      top: 0,
-      left: spacing.xs,
-      right: spacing.xs,
-      height: 1,
-      backgroundColor: colors.keyHighlight,
+    keyPressed: {
+      opacity: 0.6,
     },
     keyText: {
-      fontSize: 22,
-      fontFamily: fontFamily.monoMedium,
-      fontVariant: tabularNums.fontVariant,
-    },
-    keyTextAction: {
-      fontSize: 19,
+      ...textStyles.numericLarge,
     },
     keyTextOperator: {
-      fontSize: 26,
+      ...textStyles.numericLarge,
     },
   });

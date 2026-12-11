@@ -1,29 +1,36 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { type ReactNode, useMemo, useRef } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { FadeIn } from 'react-native-reanimated';
 import { useLanguage, useT } from '../../src/i18n';
-import { ErrorState } from '../../src/components/ErrorState';
-import { SyncStatusPill } from '../../src/components/SyncStatusPill';
-import { HomeLoadingSkeleton } from '../../src/components/HomeLoadingSkeleton';
-import { BanknoteHero } from '../../src/components/home/BanknoteHero';
-import { CategoryLedger } from '../../src/components/home/CategoryLedger';
-import { RecentRow } from '../../src/components/home/RecentRow';
-import { TodayStub } from '../../src/components/home/TodayStub';
-import type { HomeCategory } from '../../src/components/home/types';
+import { LabRibbon } from '../../src/components/charts/lab/LabRibbon';
+import { FadeInUpView } from '../../src/components/motion/FadeInUpView';
+import { Masthead } from '../../src/components/home/Masthead';
+import { groupRecentByDay, spendSummary } from '../../src/components/home/recent';
+import { RecentDays } from '../../src/components/home/RecentDays';
+import { SectionHead } from '../../src/components/home/SectionHead';
+import { SpendFacts } from '../../src/components/home/SpendFacts';
+import { SpendHero } from '../../src/components/home/SpendHero';
 import { useTodayKey } from '../../src/components/home/useTodayKey';
-import { sharePercents } from '../../src/components/reports/format';
+import { HomeSkeleton } from '../../src/components/skeleton/ScreenSkeletons';
+import { SkeletonSwap } from '../../src/components/skeleton/Skeleton';
+import { useScreenStatus } from '../../src/components/skeleton/useScreenStatus';
+import { formatPercent, sharePercents } from '../../src/components/reports/format';
+import { AppText, EmptyState, ErrorState, SyncDot, useTabBarSpace } from '../../src/components/ui';
 import { groupCategoryTotals } from '../../src/lib/categories';
-import { dateFromIso, dayLabelForIso, shortMonth } from '../../src/lib/dateGroup';
-import { isInMonth, monthName, monthYearLabel } from '../../src/lib/monthFilter';
+import { DAILY_AVERAGE_ROUTE, dayListRoute } from '../../src/lib/dailySpend';
+import { formatAmount } from '../../src/lib/money';
+import { daysForAverage, isInMonth, monthName, monthYearLabel } from '../../src/lib/monthFilter';
 import { safePush } from '../../src/lib/navGuard';
 import { useMockRefresh } from '../../src/lib/useMockRefresh';
+import { useScrollToTopOnBlur } from '../../src/lib/useScrollToTopOnBlur';
 import { useCategoryResolver } from '../../src/store/useCategoriesStore';
-import { confirmMoveToBin, useExpensesStore } from '../../src/store/useExpensesStore';
+import { useExpensesStore } from '../../src/store/useExpensesStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
-import { minTouchTarget, spacing, textStyles, ThemeColors, useTheme } from '../../src/theme';
+import { spacing, useTheme } from '../../src/theme';
 
-type Status = 'loading' | 'success' | 'error';
+const RECENT_LIMIT = 5;
+const CATEGORY_LIMIT = 6;
 
 export default function Home() {
   const allExpenses = useExpensesStore((s) => s.expenses);
@@ -31,206 +38,146 @@ export default function Home() {
   const t = useT();
   const language = useLanguage();
   const colors = useTheme();
-  const resolveCategory = useCategoryResolver();
   const todayKey = useTodayKey();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const [status, setStatus] = useState<Status>('loading');
-  const [selectedName, setSelectedName] = useState<string | null>(null);
+  const bottom = useTabBarSpace();
+  const resolveCategory = useCategoryResolver();
+  const { status, retry } = useScreenStatus();
   const { refreshing, onRefresh } = useMockRefresh();
-
-  useEffect(() => {
-    const timer = setTimeout(() => setStatus('success'), 500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  function retry() {
-    setStatus('loading');
-    setTimeout(() => setStatus('success'), 500);
-  }
+  const scrollRef = useRef<ScrollView>(null);
+  useScrollToTopOnBlur(scrollRef);
 
   const expenses = useMemo(() => allExpenses.filter((e) => !e.deletedAt), [allExpenses]);
-  const recent = useMemo(
-    () =>
-      [...expenses]
-        .sort((a, b) => b.date.localeCompare(a.date) || (b.occurredAt ?? 0) - (a.occurredAt ?? 0))
-        .slice(0, 4),
-    [expenses],
+  const monthPrefix = todayKey.slice(0, 7);
+  const monthExpenses = useMemo(
+    () => expenses.filter((e) => e.date.startsWith(monthPrefix)),
+    [expenses, monthPrefix],
   );
-  const thisMonthExpenses = useMemo(() => expenses.filter((e) => isInMonth(e.date)), [expenses]);
-
-  const categoryBreakdown = useMemo<HomeCategory[]>(() => {
-    const groups = groupCategoryTotals(thisMonthExpenses);
-    const percents = sharePercents(groups.map((g) => g.total));
-    return groups.map(({ name, total }, i) => {
-      const meta = resolveCategory(name);
-      return { name, total, pct: percents[i], color: meta.color, label: meta.label, icon: meta.icon };
-    });
-  }, [thisMonthExpenses, resolveCategory]);
-
-  const monthTotal = categoryBreakdown.reduce((sum, c) => sum + c.total, 0);
-  const todayTotal = useMemo(
-    () => expenses.filter((e) => e.date === todayKey).reduce((sum, e) => sum + Math.abs(e.amount), 0),
+  const summary = useMemo(
+    () => spendSummary(expenses, todayKey, (date) => isInMonth(date)),
     [expenses, todayKey],
   );
+  const recentDays = useMemo(() => groupRecentByDay(expenses, RECENT_LIMIT), [expenses]);
+  const categories = useMemo(() => {
+    const totals = groupCategoryTotals(monthExpenses);
+    const percents = sharePercents(totals.map((c) => c.total));
+    const sum = totals.reduce((a, c) => a + c.total, 0);
+    return totals.slice(0, CATEGORY_LIMIT).map((c, i) => {
+      const { label, color } = resolveCategory(c.name);
+      const amountText = formatAmount(c.total);
+      const percentText = formatPercent(c.total, sum, percents[i]);
+      return {
+        key: c.name,
+        label,
+        amountText,
+        percentText,
+        value: c.total,
+        color,
+        accessibilityLabel: t('reports.categoryA11y', {
+          name: label,
+          amount: amountText,
+          percent: percentText.replace('%', ''),
+        }),
+        onPress: () => safePush(`/expense-list?month=0&category=${encodeURIComponent(c.name)}`),
+      };
+    });
+  }, [monthExpenses, resolveCategory, t]);
 
-  const selected = categoryBreakdown.find((c) => c.name === selectedName) ?? null;
-  const toggleCategory = useCallback((name: string) => setSelectedName((cur) => (cur === name ? null : name)), []);
+  const isEmpty = expenses.length === 0;
+  const month = monthName(0, language);
+  const daysInMonth = new Date(Number(monthPrefix.slice(0, 4)), Number(monthPrefix.slice(5, 7)), 0).getDate();
+  const dailyAverage = Math.round(summary.month / Math.max(1, daysForAverage(0)) / 100) * 100;
 
-  const today = dateFromIso(todayKey) ?? new Date();
-  const dayOfMonth = today.getDate();
-  const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-  const monthLabel = monthName(0, language);
-  const serial = t('home.serial', { month: today.getMonth() + 1, year: today.getFullYear() });
-  const todayLabel = `${t('home.today')} · ${t(`dates.weekdayShort.${today.getDay()}`)} ${dayOfMonth} ${shortMonth(today.getMonth() + 1, language)}`;
+  const header = <Masthead label={monthYearLabel(0, language)} right={<SyncDot />} />;
 
-  if (status === 'loading') {
+  function screen(body: ReactNode) {
     return (
-      <SafeAreaView style={styles.screen} edges={['top']}>
-        <HomeLoadingSkeleton />
+      <SafeAreaView style={[styles.screen, { backgroundColor: colors.bgPrimary }]} edges={['top']}>
+        {header}
+        {body}
       </SafeAreaView>
     );
   }
 
-  if (status === 'error') {
-    return (
-      <SafeAreaView style={styles.screen} edges={['top']}>
-        <ErrorState body={t('home.errorBody')} onRetry={retry} />
-      </SafeAreaView>
-    );
-  }
+  if (status === 'error') return screen(<ErrorState body={t('home.errorBody')} onRetry={retry} />);
 
-  return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
-      <FlatList
-        data={recent}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.textSecondary} />
-        }
-        ListHeaderComponent={
+  return screen(
+    <SkeletonSwap loading={status === 'loading'} skeleton={<HomeSkeleton />}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        ref={scrollRef}
+        contentContainerStyle={[styles.content, { paddingBottom: bottom }]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.textTertiary} />}
+      >
+        {isEmpty ? (
+          <EmptyState icon="wallet" title={t('home.empty.title')} body={t('home.empty.body')} />
+        ) : (
           <>
-            <View style={styles.header}>
-              <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
-                {monthYearLabel(0, language)}
-              </Text>
-              <SyncStatusPill />
-            </View>
-
-            <BanknoteHero
-              categories={categoryBreakdown}
-              monthTotal={monthTotal}
-              monthLabel={monthLabel}
-              serial={serial}
-              entryCount={thisMonthExpenses.length}
-              dayOfMonth={dayOfMonth}
-              daysInMonth={daysInMonth}
-              selected={selected}
-              onSelect={toggleCategory}
-            />
-
-            <CategoryLedger
-              categories={categoryBreakdown}
-              monthTotal={monthTotal}
-              selectedName={selected?.name ?? null}
-              onSelect={toggleCategory}
-            />
-
-            <TodayStub label={todayLabel} total={todayTotal} />
-
-            <View style={styles.recentHeader}>
-              <Text style={styles.sectionTitle} accessibilityRole="header">
-                {t('home.recent')}
-              </Text>
-              <Pressable
-                onPress={() => safePush('/history')}
-                style={styles.seeAllHit}
-                accessibilityRole="link"
-              >
-                <Text style={styles.seeAll}>{t('home.seeAll')}</Text>
-              </Pressable>
-            </View>
-          </>
-        }
-        renderItem={({ item, index }) => {
-          const meta = resolveCategory(item.category);
-          const newDay = index === 0 || recent[index - 1].date !== item.date;
-          const next = recent[index + 1];
-          return (
-            <Animated.View entering={FadeIn.duration(220).delay(Math.min(index, 6) * 40)}>
-              <RecentRow
-                note={item.note}
-                time={item.time}
-                amount={item.amount}
-                icon={meta.icon}
-                color={meta.color}
-                dayLabel={newDay ? dayLabelForIso(item.date, language) : null}
-                first={index === 0}
-                last={index === recent.length - 1}
-                lastOfDay={!!next && next.date !== item.date}
-                onPress={() => safePush(`/expense/${item.id}`)}
-                onLongPress={() => confirmMoveToBin(item.id, item.note)}
+            <FadeInUpView index={0}>
+              <LabRibbon
+                totalText={formatAmount(summary.month)}
+                header={
+                  <SpendHero
+                    month={month}
+                    monthTotal={summary.month}
+                    todayTotal={summary.today}
+                    onPress={() => router.navigate('/reports')}
+                  />
+                }
+                items={categories}
+                footerLeft={t(summary.count === 1 ? 'reports.entries.one' : 'reports.entries.other', {
+                  count: summary.count,
+                })}
+                footerRight={t('home.dayOf', { day: daysForAverage(0), total: daysInMonth })}
               />
-            </Animated.View>
-          );
-        }}
-        ListEmptyComponent={<Text style={styles.empty}>{t('home.empty')}</Text>}
-      />
-    </SafeAreaView>
+            </FadeInUpView>
+            <FadeInUpView index={1}>
+              <SpendFacts
+                todayTotal={summary.today}
+                dailyAverage={dailyAverage}
+                onOpenToday={() => safePush(dayListRoute(todayKey))}
+                onOpenAverage={() => safePush(DAILY_AVERAGE_ROUTE)}
+              />
+            </FadeInUpView>
+            <FadeInUpView index={2}>
+              <SectionHead
+                title={t('home.recent')}
+                right={
+                  recentDays.length > 0 ? (
+                    <Pressable
+                      onPress={() => safePush('/history')}
+                      hitSlop={{ left: 8, right: 8 }}
+                      style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('home.seeAll')}
+                    >
+                      <AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} variant="label" tone="secondary" style={styles.linkText}>
+                        {t('home.seeAll')}
+                      </AppText>
+                    </Pressable>
+                  ) : undefined
+                }
+              />
+              {recentDays.length === 0 ? (
+                <AppText variant="caption" tone="secondary" style={styles.note}>
+                  {t('home.noExpenses')}
+                </AppText>
+              ) : (
+                <RecentDays days={recentDays} />
+              )}
+            </FadeInUpView>
+          </>
+        )}
+      </ScrollView>
+    </SkeletonSwap>,
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.paper,
-    },
-    list: {
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.sm + spacing.xs,
-      paddingBottom: spacing.xl,
-    },
-    header: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      gap: spacing.sm,
-      minHeight: minTouchTarget,
-      marginBottom: spacing.sm + spacing.xs,
-    },
-    title: {
-      ...textStyles.screenTitle,
-      color: colors.textPrimary,
-      flexShrink: 1,
-    },
-    recentHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      minHeight: spacing.lg,
-      marginTop: spacing.lg,
-      marginBottom: spacing.sm,
-    },
-    sectionTitle: {
-      ...textStyles.title,
-      color: colors.textPrimary,
-    },
-    seeAllHit: {
-      minHeight: minTouchTarget,
-      justifyContent: 'center',
-      marginVertical: -10,
-    },
-    seeAll: {
-      ...textStyles.button,
-      fontSize: 14,
-      color: colors.brand,
-    },
-    empty: {
-      ...textStyles.caption,
-      fontSize: 14,
-      color: colors.textSecondary,
-      textAlign: 'center',
-      marginTop: spacing.lg,
-    },
-  });
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { paddingHorizontal: spacing.screen, paddingTop: spacing.sm, flexGrow: 1 },
+  link: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
+  linkText: { textDecorationLine: 'underline' },
+  note: { paddingHorizontal: spacing.xs },
+  pressed: { opacity: 0.6 },
+});

@@ -1,12 +1,18 @@
-import { safePush, safeReplace } from '../../src/lib/navGuard';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { AuthError, AuthField, AuthShell } from '../../src/components/auth/AuthKit';
-import { TactileButton } from '../../src/components/ledger/TactileButton';
-import { haptics } from '../../src/lib/haptics';
-import { useAppFlowStore } from '../../src/store/useAppFlowStore';
-import { fontFamily, minTouchTarget, spacing, ThemeColors, useTheme } from '../../src/theme';
+import { useState } from 'react';
+import {
+  AuthError,
+  AuthField,
+  AuthFooter,
+  AuthLink,
+  AuthShell,
+  authPrimaryButton,
+  useResetOnBlur,
+} from '../../src/components/auth/AuthKit';
+import { ActionButton } from '../../src/components/ui/ActionButton';
 import { useT } from '../../src/i18n';
+import { haptics } from '../../src/lib/haptics';
+import { safePush, safeReplace } from '../../src/lib/navGuard';
+import { useAppFlowStore } from '../../src/store/useAppFlowStore';
 
 export default function SignIn() {
   const t = useT();
@@ -15,8 +21,12 @@ export default function SignIn() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const signIn = useAppFlowStore((s) => s.signIn);
-  const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const formKey = useResetOnBlur(() => {
+    setEmail('');
+    setPassword('');
+    setError(null);
+    setSubmitting(false);
+  });
 
   async function handleSignIn() {
     if (submitting || !email.trim() || !password) return;
@@ -38,15 +48,15 @@ export default function SignIn() {
       title={t('auth.signIn.title')}
       subtitle={t('auth.signIn.subtitle')}
       footer={
-        <View style={styles.footerRow}>
-          <Text style={styles.footerText}>{t('auth.newHere')}</Text>
-          <Pressable style={styles.linkBtn} accessibilityRole="link" onPress={() => safeReplace('/sign-up')}>
-            <Text style={styles.footerLink}>{t('auth.createAccount')}</Text>
-          </Pressable>
-        </View>
+        <AuthFooter
+          prompt={t('auth.newHere')}
+          action={t('auth.createAccount')}
+          onPress={() => safeReplace('/sign-up')}
+        />
       }
     >
       <AuthField
+        key={`email-${formKey}`}
         label={t('auth.email')}
         placeholder={t('auth.email.placeholder')}
         value={email}
@@ -60,6 +70,7 @@ export default function SignIn() {
         textContentType="emailAddress"
       />
       <AuthField
+        key={`password-${formKey}`}
         label={t('auth.password')}
         placeholder={t('auth.password.placeholder')}
         value={password}
@@ -72,57 +83,24 @@ export default function SignIn() {
         textContentType="password"
       />
 
-      <AuthError message={error} />
-
-      <Pressable
+      <AuthLink
+        align="right"
+        label={t('auth.forgotPassword')}
         onPress={() => {
           haptics.tap();
           safePush('/forgot-password');
         }}
-        style={styles.forgotBtn}
-        accessibilityRole="link"
-      >
-        <Text style={styles.forgotPassword}>{t('auth.forgotPassword')}</Text>
-      </Pressable>
+      />
 
-      <TactileButton label={t('auth.signIn.button')} onPress={handleSignIn} disabled={disabled} loading={submitting} />
+      <AuthError message={error} />
+
+      <ActionButton
+        label={t('auth.signIn.button')}
+        onPress={handleSignIn}
+        style={authPrimaryButton}
+        disabled={disabled}
+        loading={submitting}
+      />
     </AuthShell>
   );
 }
-
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    forgotBtn: {
-      alignSelf: 'flex-end',
-      minHeight: minTouchTarget,
-      justifyContent: 'center',
-      marginTop: -spacing.sm,
-    },
-    forgotPassword: {
-      color: colors.brand,
-      fontSize: 14.5,
-      fontFamily: fontFamily.bodySemiBold,
-    },
-    footerRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: spacing.xs,
-      marginTop: spacing.lg,
-    },
-    linkBtn: {
-      minHeight: minTouchTarget,
-      justifyContent: 'center',
-    },
-    footerText: {
-      color: colors.textSecondary,
-      fontSize: 15,
-      fontFamily: fontFamily.body,
-    },
-    footerLink: {
-      color: colors.brand,
-      fontSize: 15,
-      fontFamily: fontFamily.bodySemiBold,
-    },
-  });

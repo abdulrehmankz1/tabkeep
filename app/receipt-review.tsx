@@ -1,21 +1,33 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CategoryPicker } from '../src/components/CategoryPicker';
 import { DatePickerSheet } from '../src/components/DatePickerSheet';
 import { Icon } from '../src/components/icons';
+import { ActionButton, ScreenHeader, TextField } from '../src/components/ui';
 import { ZoomableImage } from '../src/components/ZoomableImage';
 import { listCategoryNames } from '../src/lib/categories';
 import { formatDisplayDate } from '../src/lib/dateGroup';
 import { useT } from '../src/i18n';
 import { resolveAmount } from '../src/lib/amountExpression';
+import { haptics } from '../src/lib/haptics';
 import { showSaveError } from '../src/lib/saveError';
 import { useCustomCategories } from '../src/store/useCategoriesStore';
 import { useExpensesStore } from '../src/store/useExpensesStore';
 import { getCurrentCurrency, useSettingsStore } from '../src/store/useSettingsStore';
-import { borderWidth, fontFamily, minTouchTarget, radius, spacing, textStyles, ThemeColors, useTheme } from '../src/theme';
-import { safeBack } from '../src/lib/navGuard';
+import { borderWidth, controlHeight, maxFontScale, minTouchTarget, radius, spacing, textStyles, ThemeColors, useTheme } from '../src/theme';
 
 function normalizeAmountText(text: string): string {
   const t = text.trim();
@@ -38,6 +50,7 @@ export default function ReceiptReview() {
   const currencySymbol = getCurrentCurrency().symbol;
   const t = useT();
   const colors = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const customCategories = useCustomCategories();
@@ -62,7 +75,12 @@ export default function ReceiptReview() {
 
   async function handleConfirm() {
     const resolved = resolveAmount(normalizeAmountText(amountRaw));
-    if (submittingRef.current || !resolved.ok) return;
+    if (submittingRef.current) return;
+    if (!resolved.ok) {
+      haptics.warning();
+      setAmountConfident(false);
+      return;
+    }
     const paisas = resolved.paisas;
     submittingRef.current = true;
     try {
@@ -83,21 +101,9 @@ export default function ReceiptReview() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => safeBack()}
-          style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-          accessibilityRole="button"
-          accessibilityLabel={t('categories.back')}
-        >
-          <Icon name="chevronleft" size={24} color={colors.textPrimary} strokeWidth={1.6} />
-        </Pressable>
-        <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>
-          {t('expenses.receipt.title')}
-        </Text>
-        <View style={styles.headerSpacer} />
-      </View>
+      <ScreenHeader title={t('expenses.receipt.title')} titleRole="title" backLabel={t('categories.back')} />
 
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {!!params.imageUri && (
           <Pressable
@@ -108,8 +114,8 @@ export default function ReceiptReview() {
           >
             <Image source={{ uri: params.imageUri }} style={styles.photoThumb} resizeMode="contain" />
             <View style={styles.photoBadge}>
-              <Icon name="image" size={14} color={colors.textPrimary} strokeWidth={1.6} />
-              <Text style={styles.photoBadgeText}>{t('expenses.receipt.enlarge')}</Text>
+              <Icon name="image" size={16} color={colors.textPrimary} />
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.photoBadgeText}>{t('expenses.receipt.enlarge')}</Text>
             </View>
           </Pressable>
         )}
@@ -119,7 +125,7 @@ export default function ReceiptReview() {
             {t('expenses.receipt.amount')}{!amountConfident ? t('expenses.receipt.verify') : ''}
           </Text>
           <View style={styles.amountRow}>
-            <Text style={styles.amountPrefix}>{currencySymbol}</Text>
+            <Text maxFontSizeMultiplier={maxFontScale.numericMedium} style={styles.amountPrefix}>{currencySymbol}</Text>
             <TextInput
               value={amountRaw}
               onChangeText={(value) => {
@@ -127,25 +133,23 @@ export default function ReceiptReview() {
                 setAmountConfident(true);
               }}
               keyboardType="decimal-pad"
+              maxLength={15}
               placeholder="0"
               placeholderTextColor={colors.textTertiary}
               style={styles.amountInput}
+              maxFontSizeMultiplier={maxFontScale.heroAmount}
               accessibilityLabel={t('expenses.receipt.amount')}
             />
           </View>
         </View>
 
-        <View style={styles.fieldCard}>
-          <Text style={styles.label}>{t('expenses.receipt.merchant')}</Text>
-          <TextInput
-            value={merchant}
-            onChangeText={setMerchant}
-            placeholder={t('expenses.receipt.merchantPlaceholder')}
-            placeholderTextColor={colors.textTertiary}
-            style={styles.fieldInput}
-            accessibilityLabel={t('expenses.receipt.merchant')}
-          />
-        </View>
+        <TextField
+          kind="text"
+          label={t('expenses.receipt.merchant')}
+          value={merchant}
+          onChangeText={setMerchant}
+          placeholder={t('expenses.receipt.merchantPlaceholder')}
+        />
 
         <Pressable
           style={({ pressed }) => [styles.fieldCard, !dateConfident && styles.fieldCardWarn, pressed && styles.fieldCardPressed]}
@@ -154,10 +158,14 @@ export default function ReceiptReview() {
           accessibilityLabel={t('expenses.dateA11y', { value: formatDisplayDate(date) })}
           accessibilityHint={t('expenses.dateHint')}
         >
-          <Text style={[styles.label, !dateConfident && styles.labelWarn]}>
-            {t('expenses.receipt.date')}{!dateConfident ? t('expenses.receipt.verify') : ''}
-          </Text>
-          <Text style={styles.fieldValue}>{formatDisplayDate(date)}</Text>
+          <Icon name="calendar" size={20} color={dateConfident ? colors.textSecondary : colors.warning} />
+          <View style={styles.fieldBody}>
+            <Text style={[styles.label, !dateConfident && styles.labelWarn]}>
+              {t('expenses.receipt.date')}{!dateConfident ? t('expenses.receipt.verify') : ''}
+            </Text>
+            <Text style={styles.fieldValue} maxFontSizeMultiplier={maxFontScale.input}>{formatDisplayDate(date)}</Text>
+          </View>
+          <Icon name="chevronright" size={18} color={colors.textTertiary} />
         </Pressable>
 
         <DatePickerSheet
@@ -167,21 +175,19 @@ export default function ReceiptReview() {
           onClose={() => setShowDatePicker(false)}
         />
 
-        <Text style={styles.sectionLabel}>{t('expenses.receipt.category')}</Text>
+        <Text style={styles.sectionLabel} accessibilityRole="header">{t('expenses.receipt.category')}</Text>
         <View style={styles.chipRow}>
           <CategoryPicker value={category} onChange={setCategory} />
         </View>
 
-        <View style={{ height: spacing.sm }} />
-        <Pressable
-          style={({ pressed }) => [styles.confirmButton, pressed && styles.confirmButtonPressed]}
+        <ActionButton
+          icon="check"
+          label={t('expenses.receipt.confirm')}
           onPress={handleConfirm}
-          accessibilityRole="button"
-          accessibilityLabel={t('expenses.receipt.confirm')}
-        >
-          <Text style={styles.confirmButtonText}>{t('expenses.receipt.confirm')}</Text>
-        </Pressable>
+          style={styles.confirm}
+        />
       </ScrollView>
+      </KeyboardAvoidingView>
 
       <Modal visible={showPhoto} transparent animationType="fade" onRequestClose={() => setShowPhoto(false)}>
         <View style={styles.photoOverlay}>
@@ -189,12 +195,12 @@ export default function ReceiptReview() {
             <ZoomableImage uri={params.imageUri} style={styles.photoFull} showHint />
           )}
           <Pressable
-            style={styles.photoClose}
+            style={[styles.photoClose, { top: insets.top + spacing.sm }]}
             onPress={() => setShowPhoto(false)}
             accessibilityRole="button"
             accessibilityLabel={t('expenses.close')}
           >
-            <Icon name="x" size={22} color={colors.textPrimary} strokeWidth={1.6} />
+            <Icon name="x" size={22} color={colors.textPrimary} />
           </Pressable>
         </View>
       </Modal>
@@ -206,122 +212,92 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: colors.paper,
+      backgroundColor: colors.bgPrimary,
     },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.sm,
-      minHeight: 52,
-    },
-    iconButton: {
-      width: minTouchTarget,
-      height: minTouchTarget,
-      borderRadius: radius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    iconButtonPressed: {
-      backgroundColor: colors.raised,
-    },
-    headerSpacer: {
-      width: minTouchTarget,
-    },
-    title: {
-      ...textStyles.sheetTitle,
-      color: colors.textPrimary,
-      flexShrink: 1,
+    flex: {
+      flex: 1,
     },
     content: {
-      padding: spacing.md,
+      paddingHorizontal: spacing.screen,
+      paddingTop: spacing.sm,
       paddingBottom: spacing.xl,
+      gap: spacing.md,
     },
     amountCard: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.lg,
+      backgroundColor: colors.bgSurface,
+      borderRadius: radius.card,
       borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
-      padding: spacing.md,
+      borderColor: colors.bgSurface,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.lg,
       alignItems: 'center',
-      marginBottom: spacing.sm + 4,
     },
     label: {
       ...textStyles.label,
-      color: colors.textTertiary,
-      marginBottom: spacing.xs + 2,
+      color: colors.textSecondary,
+      marginBottom: spacing.xs,
     },
     amountCardWarn: {
-      borderColor: colors.foil,
-      backgroundColor: colors.foilSoft,
+      borderColor: colors.warning,
     },
     labelWarn: {
-      color: colors.foil,
+      color: colors.warning,
     },
     amountRow: {
       flexDirection: 'row',
       alignItems: 'baseline',
-      gap: spacing.xs + 2,
+      justifyContent: 'center',
+      gap: spacing.sm,
     },
     amountPrefix: {
-      ...textStyles.currencyPrefix,
-      fontSize: 17,
-      color: colors.textTertiary,
+      ...textStyles.numericMedium,
+      color: colors.textSecondary,
     },
     amountInput: {
       ...textStyles.heroAmount,
-      fontSize: 34,
-      lineHeight: 42,
       color: colors.textPrimary,
       minWidth: 60,
+      minHeight: minTouchTarget,
       padding: 0,
     },
     fieldCard: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.stackGap,
+      backgroundColor: colors.bgSurface,
       borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
-      paddingHorizontal: spacing.sm + 4,
-      paddingVertical: spacing.sm + 2,
-      marginBottom: spacing.sm + 4,
+      borderColor: colors.border,
+      borderRadius: radius.input,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
       minHeight: 64,
-      justifyContent: 'center',
+    },
+    fieldBody: {
+      flex: 1,
     },
     fieldCardWarn: {
-      borderColor: colors.foil,
-      backgroundColor: colors.foilSoft,
+      borderColor: colors.warning,
     },
     fieldCardPressed: {
-      backgroundColor: colors.raised,
-    },
-    fieldInput: {
-      color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: fontFamily.bodyMedium,
-      padding: 0,
-      minHeight: 24,
+      opacity: 0.7,
     },
     fieldValue: {
-      ...textStyles.numeric,
+      ...textStyles.input,
       color: colors.textPrimary,
     },
     sectionLabel: {
-      ...textStyles.label,
-      color: colors.textTertiary,
+      ...textStyles.subtitle,
+      color: colors.textPrimary,
       marginTop: spacing.xs,
-      marginBottom: spacing.xs,
     },
     chipRow: {
-      marginBottom: spacing.md,
+      marginTop: -spacing.sm,
     },
     photoPreview: {
       height: 180,
-      borderRadius: radius.lg,
-      borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
-      backgroundColor: colors.raised,
+      borderRadius: radius.card,
+      backgroundColor: colors.bgSurface,
       overflow: 'hidden',
-      marginBottom: spacing.sm + 4,
     },
     photoThumb: {
       width: '100%',
@@ -334,38 +310,22 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.xs + 2,
-      backgroundColor: colors.surface,
-      borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
-      borderRadius: radius.full,
-      paddingHorizontal: spacing.sm + 2,
-      paddingVertical: spacing.xs + 1,
+      backgroundColor: colors.bgSurface,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.stackGap,
+      minHeight: 32,
     },
     photoBadgeText: {
-      ...textStyles.caption,
-      fontFamily: fontFamily.bodyMedium,
+      ...textStyles.label,
       color: colors.textPrimary,
     },
-    confirmButton: {
-      backgroundColor: colors.brand,
-      borderRadius: radius.md,
-      height: 52,
-      alignItems: 'center',
-      justifyContent: 'center',
-      boxShadow: `0 3px 0 ${colors.pressEdge}`,
-    },
-    confirmButtonPressed: {
-      transform: [{ translateY: 3 }],
-      boxShadow: 'none',
-    },
-    confirmButtonText: {
-      ...textStyles.button,
-      fontSize: 17,
-      color: colors.onBrand,
+    confirm: {
+      marginTop: spacing.sm,
+      minHeight: 56,
     },
     photoOverlay: {
       flex: 1,
-      backgroundColor: colors.paper,
+      backgroundColor: colors.bgPrimary,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -373,12 +333,10 @@ const createStyles = (colors: ThemeColors) =>
       position: 'absolute',
       top: 50,
       right: spacing.md,
-      width: minTouchTarget,
-      height: minTouchTarget,
-      borderRadius: radius.full,
-      backgroundColor: colors.surface,
-      borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
+      width: controlHeight.iconButton,
+      height: controlHeight.iconButton,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurface,
       alignItems: 'center',
       justifyContent: 'center',
       zIndex: 1,
@@ -393,5 +351,6 @@ function parseReceiptDate(value?: string): Date {
   const now = new Date();
   const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return now;
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), now.getHours(), now.getMinutes());
+  const parsed = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), now.getHours(), now.getMinutes());
+  return parsed.getTime() > now.getTime() ? now : parsed;
 }

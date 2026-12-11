@@ -4,59 +4,50 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
-import Animated, { Keyframe } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CategoryPicker } from '../src/components/CategoryPicker';
-import { DatePickerSheet } from '../src/components/DatePickerSheet';
+import {
+  CategoryGridSheet,
+  CategoryPicker,
+  CategorySheetState,
+} from '../src/components/CategoryPicker';
+import { CategoryTiles } from '../src/components/composer/CategoryTiles';
+import { DateTimeChips } from '../src/components/composer/DateTimeChips';
+import { NoteField } from '../src/components/composer/NoteField';
 import { ExpressionAmount } from '../src/components/ExpressionAmount';
-import { Icon } from '../src/components/icons';
-import { NumericKeypad } from '../src/components/NumericKeypad';
-import { TimePickerSheet } from '../src/components/TimePickerSheet';
+import { useSaveMotion } from '../src/components/motion/useSaveMotion';
+import { KEY_HEIGHT, KEY_HEIGHT_COMPACT, NumericKeypad } from '../src/components/NumericKeypad';
+import { ActionButton } from '../src/components/ui/ActionButton';
+import { AppText } from '../src/components/ui/AppText';
+import { IconButton } from '../src/components/ui/IconButton';
+import { ScreenHeader } from '../src/components/ui/ScreenHeader';
+import { useT } from '../src/i18n';
 import { applyExpressionKey, resolveAmount } from '../src/lib/amountExpression';
 import { paisasToRaw } from '../src/lib/amountInput';
-import { formatDisplayDate, formatDisplayTime } from '../src/lib/dateGroup';
-import { useT } from '../src/i18n';
 import { haptics } from '../src/lib/haptics';
 import { formatAmount } from '../src/lib/money';
+import { safeBack, safeReplace } from '../src/lib/navGuard';
+import { shouldShowKeypad, useBlurOnKeyboardHide } from '../src/lib/noteInput';
 import { showSaveError } from '../src/lib/saveError';
-import { useCategoryResolver } from '../src/store/useCategoriesStore';
+import { useCategoryResolver, useCustomCategories } from '../src/store/useCategoriesStore';
 import { useExpensesStore } from '../src/store/useExpensesStore';
-import {
-  borderWidth,
-  fontFamily,
-  minTouchTarget,
-  motion,
-  radius,
-  spacing,
-  textStyles,
-  ThemeColors,
-  useTheme,
-} from '../src/theme';
-import { safeBack } from '../src/lib/navGuard';
+import { controlHeight, spacing, useTheme } from '../src/theme';
 
 const DEFAULT_CATEGORY = 'Food';
-
-const STAMP = new Keyframe({
-  0: { opacity: 0, transform: [{ rotate: '-4deg' }, { scale: 1.5 }] },
-  60: { opacity: 1, transform: [{ rotate: '-4deg' }, { scale: 0.96 }] },
-  100: { opacity: 1, transform: [{ rotate: '-4deg' }, { scale: 1 }] },
-}).duration(motion.stamp);
+const COMPACT_HEIGHT = 720;
 
 export default function AddExpense() {
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const t = useT();
   const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  const resolveCategory = useCategoryResolver();
+  const resolve = useCategoryResolver();
   const { id, amount: amountParam } = useLocalSearchParams<{ id?: string; amount?: string }>();
   const editing = useExpensesStore((s) => (id ? s.expenses.find((e) => e.id === id) : undefined));
   const isEdit = !!id && !!editing;
@@ -64,31 +55,34 @@ export default function AddExpense() {
     if (editing) return paisasToRaw(editing.amount);
     return amountParam && /^\d{1,10}(\.\d{1,2})?$/.test(amountParam) ? amountParam : '';
   });
-  const [category, setCategory] = useState(() => editing?.category || DEFAULT_CATEGORY);
+  const customs = useCustomCategories();
+  const [category, setCategory] = useState(
+    () => editing?.category || customs[0]?.name || DEFAULT_CATEGORY,
+  );
   const [note, setNote] = useState(() => (editing ? editing.note : ''));
   const [date, setDate] = useState(() =>
     editing?.occurredAt !== undefined ? new Date(editing.occurredAt) : new Date(),
   );
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [showTimePicker, setShowTimePicker] = useState(false);
+  const [sheet, setSheet] = useState<CategorySheetState>({ mode: 'closed' });
   const [shakeKey, setShakeKey] = useState(0);
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [noteFocused, setNoteFocused] = useState(false);
-  const [stamp, setStamp] = useState<string | null>(null);
   const submittingRef = useRef(false);
+  const noteRef = useRef<TextInput>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
+    });
+    return () => sub.remove();
+  }, []);
   const resolution = useMemo(() => resolveAmount(expression), [expression]);
   const addExpense = useExpensesStore((s) => s.addExpense);
   const updateExpense = useExpensesStore((s) => s.updateExpense);
-  const compact = windowHeight < 720;
+  const compact = windowHeight < COMPACT_HEIGHT;
+  const canSave = resolution.ok;
+  const saveMotion = useSaveMotion(canSave);
 
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
+  useBlurOnKeyboardHide(noteRef);
 
   function handleKeyPress(key: string) {
     setExpression((prev) => applyExpressionKey(prev, key));
@@ -105,15 +99,14 @@ export default function AddExpense() {
     submittingRef.current = true;
     try {
       const trimmedNote = note.trim();
-      const noteIsAuto = !trimmedNote || (!!editing && trimmedNote === editing.note.trim() && editing.note.trim() === editing.category);
+      const noteIsAuto =
+        !trimmedNote ||
+        (!!editing &&
+          trimmedNote === editing.note.trim() &&
+          editing.note.trim() === editing.category);
       const finalNote = noteIsAuto ? category : trimmedNote;
       if (isEdit && id) {
-        await updateExpense(id, {
-          note: finalNote,
-          amount: -amount,
-          category,
-          occurredAt: date,
-        });
+        await updateExpense(id, { note: finalNote, amount: -amount, category, occurredAt: date });
       } else {
         await addExpense({
           note: finalNote,
@@ -124,319 +117,162 @@ export default function AddExpense() {
         });
       }
       haptics.success();
-      setStamp(
-        t(isEdit ? 'expenses.stamp.updated' : 'expenses.stamp.entered', {
-          amount: formatAmount(amount),
-          category: resolveCategory(category).label,
-        }),
-      );
-      safeBack();
+      saveMotion.succeed(safeBack);
     } catch (error) {
       submittingRef.current = false;
       showSaveError('expense', error);
     }
   }
 
-  const keyHeight = compact ? 44 : 52;
-  const canSave = resolution.ok;
+  const categoryLabel = resolve(category).label;
+  const saveLabel = isEdit
+    ? t('expenses.saveChanges')
+    : canSave
+      ? t('expenses.saveWith', { amount: formatAmount(resolution.paisas), category: categoryLabel })
+      : t('expenses.save');
 
   return (
     <KeyboardAvoidingView
-      style={styles.overlay}
+      style={[styles.screen, { backgroundColor: colors.bgPrimary, paddingTop: insets.top }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <Pressable style={styles.overlayBackdrop} onPress={() => safeBack()} accessibilityLabel={t('expenses.close')} />
-      <View
-        style={[styles.sheet, { maxHeight: windowHeight - insets.top - spacing.sm }]}
-        accessibilityViewIsModal
-      >
-        <View style={styles.handle} />
-        <View style={[styles.header, compact && styles.headerCompact]}>
-          <Text style={styles.sheetTitle} accessibilityRole="header" numberOfLines={1}>
-            {isEdit ? t('expenses.edit.title') : t('expenses.add.title')}
-          </Text>
-          <Pressable
-            onPress={() => safeBack()}
-            style={({ pressed }) => [styles.closeButton, pressed && styles.closeButtonPressed]}
-            accessibilityRole="button"
-            accessibilityLabel={t('expenses.close')}
-          >
-            <Icon name="x" size={22} color={colors.textSecondary} strokeWidth={1.6} />
-          </Pressable>
-        </View>
-
-        <ScrollView
-          style={styles.fieldsScroll}
-          contentContainerStyle={styles.fields}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-        >
-          <ExpressionAmount expression={expression} shakeKey={shakeKey} compact={compact} />
-
-          <View style={[styles.fieldBlock, compact && styles.fieldBlockCompact]}>
-            {!compact && <Text style={styles.label}>{t('categories.title')}</Text>}
-            <CategoryPicker value={category} onChange={setCategory} />
-
-            <View style={styles.dateTimeRow}>
-              <Pressable
-                style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}
-                onPress={() => {
-                  haptics.tap();
-                  setShowDatePicker(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={t('expenses.dateA11y', { value: formatDisplayDate(date) })}
-                accessibilityHint={t('expenses.dateHint')}
-              >
-                <Icon name="calendar" size={18} color={colors.textTertiary} strokeWidth={1.6} />
-                <Text style={styles.pillValue} numberOfLines={1}>
-                  {formatDisplayDate(date)}
-                </Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}
-                onPress={() => {
-                  haptics.tap();
-                  setShowTimePicker(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={t('expenses.timeA11y', { value: formatDisplayTime(date) })}
-                accessibilityHint={t('expenses.timeHint')}
-              >
-                <Icon name="clock" size={18} color={colors.textTertiary} strokeWidth={1.6} />
-                <Text style={styles.pillValue} numberOfLines={1}>
-                  {formatDisplayTime(date)}
-                </Text>
-              </Pressable>
-            </View>
-
-            <TextInput
-              maxLength={200}
-              value={note}
-              onChangeText={setNote}
-              placeholder={t('expenses.notePlaceholder')}
-              placeholderTextColor={colors.textTertiary}
-              style={[styles.noteInput, noteFocused && styles.noteInputFocused]}
-              returnKeyType="done"
-              onFocus={() => setNoteFocused(true)}
-              onBlur={() => setNoteFocused(false)}
-              accessibilityLabel={t('expenses.noteA11y')}
+      <ScreenHeader
+        backLabel={t('expenses.close')}
+        titleRole="sheetTitle"
+        title={isEdit ? t('expenses.edit.title') : t('expenses.add.title')}
+        right={
+          isEdit ? undefined : (
+            <IconButton
+              icon="camera"
+              accessibilityLabel={t('expenses.scanA11y')}
+              onPress={() => {
+                haptics.tap();
+                safeReplace('/scan-receipt');
+              }}
             />
-          </View>
-        </ScrollView>
-
-        <View
-          style={[
-            styles.footer,
-            { paddingBottom: (compact ? spacing.sm : spacing.md) + insets.bottom },
-          ]}
-        >
-          {!(keyboardOpen && noteFocused) && <NumericKeypad onKeyPress={handleKeyPress} keyHeight={keyHeight} />}
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.saveButton,
-              compact && styles.saveButtonCompact,
-              !canSave && styles.saveButtonDisabled,
-              pressed && canSave && styles.saveButtonPressed,
-            ]}
-            onPress={handleSave}
-            accessibilityRole="button"
-            accessibilityLabel={isEdit ? t('expenses.saveChanges') : t('expenses.saveA11y')}
-            accessibilityState={{ disabled: !canSave }}
-          >
-            <Text style={styles.saveButtonText}>{isEdit ? t('expenses.saveChanges') : t('expenses.save')}</Text>
-          </Pressable>
-        </View>
-
-        {stamp !== null && (
-          <View style={styles.stampLayer} pointerEvents="none">
-            <Animated.View entering={STAMP} style={styles.stamp}>
-              <Text style={styles.stampText} numberOfLines={1}>
-                {stamp}
-              </Text>
-            </Animated.View>
-          </View>
-        )}
-      </View>
-
-      <DatePickerSheet
-        visible={showDatePicker}
-        date={date}
-        onSelect={setDate}
-        onClose={() => setShowDatePicker(false)}
+          )
+        }
       />
 
-      <TimePickerSheet
-        visible={showTimePicker}
-        date={date}
-        onSelect={setDate}
-        onClose={() => setShowTimePicker(false)}
+      <View style={[styles.amount, compact && styles.amountCompact]}>
+        {!compact && (
+          <AppText variant="meta" tone="tertiary" align="center">
+            {t('expenses.amountLabel')}
+          </AppText>
+        )}
+        <ExpressionAmount expression={expression} shakeKey={shakeKey} compact={compact} />
+      </View>
+
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        contentContainerStyle={[styles.fields, compact && styles.fieldsCompact]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.block}>
+          {!compact && !noteFocused && (
+            <AppText variant="label" tone="secondary" style={styles.blockLabel}>
+              {t('categories.title')}
+            </AppText>
+          )}
+          {compact ? (
+            <CategoryPicker value={category} onChange={setCategory} />
+          ) : (
+            <CategoryTiles
+              value={category}
+              onChange={setCategory}
+              onMore={() => setSheet({ mode: 'grid' })}
+              onEdit={(custom) => setSheet({ mode: 'editor', editing: custom, fromGrid: false })}
+            />
+          )}
+        </View>
+
+        <DateTimeChips date={date} onChange={setDate} />
+
+        <NoteField
+          ref={noteRef}
+          value={note}
+          onChangeText={setNote}
+          placeholder={t('expenses.notePlaceholder')}
+          accessibilityLabel={t('expenses.noteA11y')}
+          onFocus={() => {
+            setNoteFocused(true);
+            setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+          }}
+          onBlur={() => setNoteFocused(false)}
+        />
+      </ScrollView>
+
+      <View
+        style={[
+          styles.footer,
+          { paddingBottom: insets.bottom + (compact ? spacing.sm : spacing.stackGap) },
+        ]}
+      >
+        {shouldShowKeypad(noteFocused) && (
+          <NumericKeypad
+            onKeyPress={handleKeyPress}
+            keyHeight={compact ? KEY_HEIGHT_COMPACT : KEY_HEIGHT}
+          />
+        )}
+        <Animated.View style={saveMotion.style}>
+          <ActionButton
+            label={saveLabel}
+            accessibilityLabel={saveLabel}
+            icon={canSave ? 'check' : undefined}
+            onPress={handleSave}
+            disabled={!canSave}
+            style={!compact && styles.save}
+          />
+        </Animated.View>
+      </View>
+
+      <CategoryGridSheet
+        sheet={sheet}
+        onSheetChange={setSheet}
+        value={category}
+        onChange={setCategory}
       />
     </KeyboardAvoidingView>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    overlay: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    overlayBackdrop: {
-      ...StyleSheet.absoluteFill,
-      backgroundColor: colors.overlay,
-    },
-    sheet: {
-      backgroundColor: colors.paper,
-      borderTopLeftRadius: radius.xl,
-      borderTopRightRadius: radius.xl,
-      boxShadow: `0 -12px 40px -12px ${colors.shadow}`,
-    },
-    handle: {
-      width: 40,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: colors.rule,
-      alignSelf: 'center',
-      marginTop: spacing.sm,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingLeft: spacing.md,
-      paddingRight: spacing.xs + 2,
-      height: 48,
-    },
-    headerCompact: {
-      height: minTouchTarget,
-    },
-    sheetTitle: {
-      ...textStyles.sheetTitle,
-      color: colors.textPrimary,
-      flexShrink: 1,
-    },
-    closeButton: {
-      width: minTouchTarget,
-      height: minTouchTarget,
-      borderRadius: radius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    closeButtonPressed: {
-      backgroundColor: colors.raised,
-    },
-    fieldsScroll: {
-      flexGrow: 0,
-      flexShrink: 1,
-    },
-    fields: {
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.xs,
-    },
-    fieldBlock: {
-      paddingTop: spacing.sm + 4,
-      gap: spacing.sm,
-    },
-    fieldBlockCompact: {
-      paddingTop: spacing.sm,
-    },
-    label: {
-      ...textStyles.label,
-      color: colors.textTertiary,
-    },
-    dateTimeRow: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-    },
-    pill: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      height: minTouchTarget,
-      backgroundColor: colors.surface,
-      borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
-      borderRadius: radius.md,
-      paddingHorizontal: spacing.sm + 4,
-    },
-    pillPressed: {
-      backgroundColor: colors.raised,
-    },
-    pillValue: {
-      ...textStyles.numeric,
-      fontSize: 14.5,
-      color: colors.textPrimary,
-      flexShrink: 1,
-    },
-    noteInput: {
-      height: minTouchTarget,
-      paddingHorizontal: spacing.sm + 4,
-      paddingVertical: 0,
-      borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
-      borderRadius: radius.md,
-      backgroundColor: colors.surface,
-      color: colors.textPrimary,
-      fontFamily: fontFamily.body,
-      fontSize: 16,
-    },
-    noteInputFocused: {
-      borderColor: colors.foil,
-      boxShadow: `0 0 0 2px ${colors.foilSoft}`,
-    },
-    footer: {
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.sm + 4,
-      gap: spacing.sm + 4,
-    },
-    saveButton: {
-      height: 52,
-      borderRadius: radius.md,
-      backgroundColor: colors.brand,
-      alignItems: 'center',
-      justifyContent: 'center',
-      boxShadow: `0 3px 0 ${colors.pressEdge}`,
-    },
-    saveButtonCompact: {
-      height: 48,
-    },
-    saveButtonPressed: {
-      transform: [{ translateY: 3 }],
-      boxShadow: 'none',
-    },
-    saveButtonDisabled: {
-      opacity: 0.4,
-      boxShadow: 'none',
-    },
-    saveButtonText: {
-      ...textStyles.button,
-      fontSize: 17,
-      color: colors.onBrand,
-    },
-    stampLayer: {
-      position: 'absolute',
-      left: spacing.md,
-      right: spacing.md,
-      top: 96,
-      alignItems: 'center',
-    },
-    stamp: {
-      maxWidth: '100%',
-      paddingVertical: 10,
-      paddingHorizontal: spacing.md,
-      borderWidth: borderWidth.stamp,
-      borderColor: colors.stamp,
-      borderRadius: radius.stamp,
-      backgroundColor: colors.surface,
-      boxShadow: `inset 0 0 0 2px ${colors.surface}, inset 0 0 0 3px ${colors.stamp}`,
-      transform: [{ rotate: '-4deg' }],
-    },
-    stampText: {
-      ...textStyles.stamp,
-      color: colors.stamp,
-    },
-  });
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  amount: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.xs,
+  },
+  amountCompact: {
+    paddingTop: 0,
+  },
+  scroll: {
+    flex: 1,
+  },
+  fields: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.md,
+    gap: spacing.stackGap,
+  },
+  fieldsCompact: {
+    gap: spacing.sm,
+  },
+  block: {
+    gap: spacing.sm,
+  },
+  blockLabel: {
+    marginHorizontal: spacing.xs,
+  },
+  footer: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.sm,
+    gap: spacing.stackGap,
+  },
+  save: {
+    minHeight: controlHeight.button + 8,
+  },
+});

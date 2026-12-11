@@ -12,9 +12,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../src/components/icons';
+import { EntranceView } from '../src/components/motion/EntranceView';
 import { haptics } from '../src/lib/haptics';
 import { COLUMN_LABELS, LogField } from '../src/lib/logSheet';
 import {
@@ -35,7 +36,7 @@ import {
 import { useDialogStore } from '../src/store/useDialogStore';
 import { useLogColumnsStore } from '../src/store/useLogColumnsStore';
 import { useLogSheetsStore } from '../src/store/useLogSheetsStore';
-import { fontFamily, radius, spacing, ThemeColors, useTheme } from '../src/theme';
+import { borderWidth, controlHeight, maxFontScale, minTouchTarget, radius, spacing, textStyles, ThemeColors, useTheme } from '../src/theme';
 import { useT } from '../src/i18n';
 import { safeBack } from '../src/lib/navGuard';
 
@@ -48,6 +49,7 @@ export default function LogSheetColumns() {
   const colors = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
   const setDefaultColumns = useLogColumnsStore((s) => s.setDefaultColumns);
 
   const [initial] = useState<LogColumnConfig>(() => {
@@ -127,11 +129,10 @@ export default function LogSheetColumns() {
     const raw = builtIn ? config.builtIn[column.key as LogField]?.label : column.label;
     const value = raw ?? column.label;
     return (
-      <Animated.View
+      <EntranceView
         key={column.key}
-        layout={LinearTransition.duration(200)}
-        entering={FadeIn.duration(180)}
-        exiting={FadeOut.duration(140)}
+        enabled={!reduceMotion}
+        duration={180}
         style={[styles.row, position === 0 && styles.rowFirst, column.hidden && styles.rowHidden]}
       >
         <View style={styles.rowMain}>
@@ -160,20 +161,18 @@ export default function LogSheetColumns() {
             <Pressable
               onPress={() => handleMove(column.key, -1)}
               disabled={index <= 0}
-              hitSlop={4}
               style={[styles.iconButton, index <= 0 && styles.disabled]}
               accessibilityLabel={t('logsheets.col.moveUp', { name: column.label })}
             >
-              <Icon name="chevronup" size={16} color={colors.textPrimary} />
+              <Icon name="chevronup" size={18} color={colors.textPrimary} />
             </Pressable>
             <Pressable
               onPress={() => handleMove(column.key, 1)}
               disabled={index >= movable.length - 1}
-              hitSlop={4}
               style={[styles.iconButton, index >= movable.length - 1 && styles.disabled]}
               accessibilityLabel={t('logsheets.col.moveDown', { name: column.label })}
             >
-              <Icon name="chevrondown" size={16} color={colors.textPrimary} />
+              <Icon name="chevrondown" size={18} color={colors.textPrimary} />
             </Pressable>
             {builtIn ? (
               <Switch
@@ -189,16 +188,15 @@ export default function LogSheetColumns() {
             ) : (
               <Pressable
                 onPress={() => handleDeleteCustom(column)}
-                hitSlop={4}
                 style={styles.iconButton}
                 accessibilityLabel={t('logsheets.col.deleteLabel', { name: column.label })}
               >
-                <Icon name="trash" size={16} color={colors.moneyOut} />
+                <Icon name="trash" size={18} color={colors.moneyOut} />
               </Pressable>
             )}
           </View>
         )}
-      </Animated.View>
+      </EntranceView>
     );
   }
 
@@ -206,12 +204,12 @@ export default function LogSheetColumns() {
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={handleCancel} hitSlop={8} style={styles.headerSide} accessibilityLabel={t('common.cancel')}>
-          <Text style={styles.cancelText}>{t('common.cancel')}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.cancelText}>{t('common.cancel')}</Text>
         </Pressable>
-        <Text style={styles.title}>{t('logsheets.columns')}</Text>
+        <Text maxFontSizeMultiplier={maxFontScale.title} style={styles.title} accessibilityRole="header">{t('logsheets.columns')}</Text>
         <View style={[styles.headerSide, styles.headerRight]}>
-          <Pressable onPress={handleDone} hitSlop={8} style={styles.doneButton} accessibilityLabel={t('common.done')}>
-            <Text style={styles.doneText}>{t('common.done')}</Text>
+          <Pressable onPress={handleDone} hitSlop={4} style={styles.doneButton} accessibilityLabel={t('common.done')}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.doneText}>{t('common.done')}</Text>
           </Pressable>
         </View>
       </View>
@@ -228,7 +226,7 @@ export default function LogSheetColumns() {
 
           <View style={styles.list}>{columns.map(renderColumn)}</View>
 
-          <Text style={styles.sectionLabel}>{t('logsheets.col.add')}</Text>
+          <Text maxFontSizeMultiplier={maxFontScale.subtitle} style={styles.sectionLabel} accessibilityRole="header">{t('logsheets.col.add')}</Text>
           <View style={styles.addCard}>
             <TextInput
               value={newLabel}
@@ -264,8 +262,8 @@ export default function LogSheetColumns() {
                 style={[styles.addButton, !newLabel.trim() && styles.disabled]}
                 accessibilityLabel={t('logsheets.col.addLabel')}
               >
-                <Icon name="plus" size={15} color={colors.onBrand} />
-                <Text style={styles.addButtonText}>{t('common.add')}</Text>
+                <Icon name="plus" size={18} color={colors.bgPrimary} />
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.addButtonText}>{t('common.add')}</Text>
               </Pressable>
             </View>
           </View>
@@ -302,107 +300,112 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.sm,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
+      minHeight: controlHeight.header,
+      gap: spacing.sm,
     },
-    headerSide: { width: 72 },
+    headerSide: { minWidth: 72, minHeight: minTouchTarget, justifyContent: 'center' },
     headerRight: { alignItems: 'flex-end' },
-    title: { flex: 1, textAlign: 'center', color: colors.textPrimary, fontSize: 19, fontFamily: fontFamily.headingSemiBold },
-    cancelText: { color: colors.textSecondary, fontSize: 15.5, fontFamily: fontFamily.bodyMedium },
+    title: { ...textStyles.title, flex: 1, textAlign: 'center', color: colors.textPrimary },
+    cancelText: { ...textStyles.bodyMedium, color: colors.textSecondary },
     doneButton: {
-      backgroundColor: colors.brand,
-      borderRadius: radius.full,
-      paddingHorizontal: spacing.md,
-      height: 34,
+      backgroundColor: colors.accent,
+      borderRadius: radius.button,
+      paddingHorizontal: spacing.md + 2,
+      minHeight: controlHeight.buttonSmall,
       justifyContent: 'center',
     },
-    doneText: { color: colors.onBrand, fontSize: 15, fontFamily: fontFamily.bodySemiBold },
-    content: { padding: spacing.md, gap: spacing.sm + 2 },
-    note: { color: colors.textSecondary, fontSize: 13.5, lineHeight: 18 },
+    doneText: { ...textStyles.button, color: colors.onAccent },
+    content: { paddingHorizontal: spacing.screen, paddingTop: spacing.sm, gap: spacing.md },
+    note: { ...textStyles.caption, color: colors.textSecondary },
     list: {
       backgroundColor: colors.bgSurface,
       borderRadius: radius.card,
-      borderWidth: 1,
-      borderColor: colors.border,
+      paddingHorizontal: spacing.md,
       overflow: 'hidden',
     },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      paddingHorizontal: spacing.sm + 4,
       paddingVertical: spacing.sm,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: colors.border,
-      minHeight: 60,
+      borderTopWidth: borderWidth.hairline,
+      borderTopColor: colors.borderSoft,
+      minHeight: controlHeight.rowWithMeta,
     },
     rowFirst: { borderTopWidth: 0 },
     rowHidden: { opacity: 0.55 },
     rowMain: { flex: 1, minWidth: 0 },
     labelInput: {
       color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: fontFamily.bodyMedium,
-      paddingVertical: 2,
+      ...textStyles.input,
+      minHeight: minTouchTarget,
+      paddingVertical: spacing.xs,
       paddingHorizontal: 0,
     },
-    meta: { color: colors.textSecondary, fontSize: 13, marginTop: 1 },
-    rowActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    meta: { ...textStyles.meta, color: colors.textSecondary },
+    rowActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
     iconButton: {
-      width: 32,
-      height: 32,
-      borderRadius: radius.full,
-      backgroundColor: colors.bgElevated,
+      width: 44,
+      height: 44,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurfaceAlt,
       alignItems: 'center',
       justifyContent: 'center',
     },
     disabled: { opacity: 0.35 },
-    sectionLabel: { color: colors.textSecondary, fontSize: 13.5, fontFamily: fontFamily.bodySemiBold, marginTop: spacing.sm },
+    sectionLabel: { ...textStyles.subtitle, color: colors.textPrimary, marginTop: spacing.sm },
     addCard: {
       backgroundColor: colors.bgSurface,
       borderRadius: radius.card,
-      borderWidth: 1,
-      borderColor: colors.border,
-      padding: spacing.sm + 4,
-      gap: spacing.sm + 2,
+      padding: spacing.md,
+      gap: spacing.stackGap,
     },
     addInput: {
       color: colors.textPrimary,
-      fontSize: 16,
-      fontFamily: fontFamily.bodyMedium,
-      borderWidth: 1,
+      ...textStyles.input,
+      borderWidth: borderWidth.hairline,
       borderColor: colors.border,
-      borderRadius: radius.button,
-      paddingHorizontal: spacing.sm + 2,
-      height: 44,
-      backgroundColor: colors.bgPrimary,
+      borderRadius: radius.input,
+      backgroundColor: colors.bgSurface,
+      paddingHorizontal: spacing.md,
+      minHeight: controlHeight.input,
+      textAlignVertical: 'center',
     },
-    addRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-    segment: { flexDirection: 'row', backgroundColor: colors.bgPrimary, borderRadius: radius.full, padding: 3 },
-    segmentItem: { paddingHorizontal: spacing.sm + 6, height: 32, borderRadius: radius.full, justifyContent: 'center' },
-    segmentActive: { backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border },
-    segmentText: { color: colors.textSecondary, fontSize: 14, fontFamily: fontFamily.bodyMedium },
-    segmentTextActive: { color: colors.textPrimary, fontFamily: fontFamily.bodySemiBold },
+    addRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+    segment: {
+      flexDirection: 'row',
+      padding: spacing.xs,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurfaceAlt,
+    },
+    segmentItem: {
+      paddingHorizontal: spacing.md,
+      minHeight: controlHeight.buttonSmall,
+      borderRadius: radius.pill,
+      justifyContent: 'center',
+    },
+    segmentActive: { backgroundColor: colors.textPrimary },
+    segmentText: { ...textStyles.bodyMedium, color: colors.textSecondary },
+    segmentTextActive: { ...textStyles.bodyStrong, color: colors.bgPrimary },
     addButton: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
-      backgroundColor: colors.brand,
-      borderRadius: radius.full,
-      paddingHorizontal: spacing.md,
-      height: 36,
+      gap: spacing.xs,
+      backgroundColor: colors.textPrimary,
+      borderRadius: radius.button,
+      paddingHorizontal: spacing.md + 2,
+      minHeight: minTouchTarget,
     },
-    addButtonText: { color: colors.onBrand, fontSize: 15, fontFamily: fontFamily.bodySemiBold },
+    addButtonText: { ...textStyles.button, color: colors.bgPrimary, flexShrink: 1 },
     defaultRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
       backgroundColor: colors.bgSurface,
       borderRadius: radius.card,
-      borderWidth: 1,
-      borderColor: colors.border,
-      padding: spacing.sm + 4,
+      padding: spacing.md,
+      minHeight: controlHeight.rowWithMeta,
       marginTop: spacing.sm,
     },
-    defaultTitle: { color: colors.textPrimary, fontSize: 15.5, fontFamily: fontFamily.bodySemiBold },
+    defaultTitle: { ...textStyles.bodyStrong, color: colors.textPrimary },
   });

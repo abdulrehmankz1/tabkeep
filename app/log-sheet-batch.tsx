@@ -11,7 +11,8 @@ import { safePush, safeBack } from '../src/lib/navGuard';
 import { useBatchScanStore } from '../src/store/useBatchScanStore';
 import { useDialogStore } from '../src/store/useDialogStore';
 import { useLogSheetsStore } from '../src/store/useLogSheetsStore';
-import { fontFamily, radius, spacing, ThemeColors, useTheme } from '../src/theme';
+import { showUndo } from '../src/store/useSnackbarStore';
+import { borderWidth, controlHeight, radius, spacing, ThemeColors, useTheme, textStyles, maxFontScale } from '../src/theme';
 import { t, useT } from '../src/i18n';
 
 const DAILY_PAGE_LIMIT = 50;
@@ -106,7 +107,15 @@ export default function LogSheetBatch() {
         : t('logsheets.batch.removeMsg'),
       confirmText: t('common.remove'),
       destructive: !saved,
-      onConfirm: () => queue.remove(item.id),
+      onConfirm: () => {
+        const removed = queue.remove(item.id);
+        if (!removed) return;
+        showUndo(
+          t('snackbar.pageRemoved', { page: item.page }),
+          () => useBatchScanStore.getState().restore(removed.item, removed.index),
+          () => useBatchScanStore.getState().discardFile(removed.item),
+        );
+      },
     });
   }
 
@@ -165,8 +174,8 @@ export default function LogSheetBatch() {
           <StatusChip item={item} styles={styles} colors={colors} />
         </View>
         {!reading && (
-          <Pressable onPress={() => handleRemove(item)} hitSlop={10} accessibilityLabel={t('logsheets.batch.removeLabel', { page: item.page })}>
-            <Icon name="x" size={16} color={colors.textSecondary} />
+          <Pressable style={styles.removeButton} onPress={() => handleRemove(item)} accessibilityLabel={t('logsheets.batch.removeLabel', { page: item.page })}>
+            <Icon name="x" size={18} color={colors.textSecondary} />
           </Pressable>
         )}
       </Pressable>
@@ -196,6 +205,7 @@ export default function LogSheetBatch() {
       <Header styles={styles} colors={colors} onCancel={handleCancel} />
 
       <FlatList
+        keyboardShouldPersistTaps="handled"
         data={queue.items}
         keyExtractor={(i) => i.id}
         renderItem={renderItem}
@@ -205,7 +215,7 @@ export default function LogSheetBatch() {
         ListHeaderComponent={
           <View style={styles.summaryCard}>
             <View style={styles.summaryTop}>
-              <Text style={styles.count}>
+              <Text maxFontSizeMultiplier={maxFontScale.numericLarge} style={styles.count}>
                 {processed} <Text style={styles.countOf}>{t('logsheets.batch.ofPages', { total: summary.total })}</Text>
               </Text>
               {queue.running && !queue.paused && <ActivityIndicator size="small" color={colors.textSecondary} />}
@@ -217,7 +227,7 @@ export default function LogSheetBatch() {
               {statusLine}
             </Text>
             {current?.progressText && !summary.finished ? <Text style={styles.live}>{current.progressText}</Text> : null}
-            {eta ? <Text style={styles.eta}>{eta}</Text> : null}
+            {eta ? <Text maxFontSizeMultiplier={maxFontScale.numericSmall} style={styles.eta}>{eta}</Text> : null}
 
             {queue.combine && combinedSheet ? (
               <Pressable
@@ -229,7 +239,7 @@ export default function LogSheetBatch() {
                 accessibilityRole="link"
               >
                 <Icon name="table" size={16} color={colors.textSecondary} />
-                <Text style={styles.combinedText} numberOfLines={1}>
+                <Text style={styles.combinedText}>
                   {t('logsheets.batch.combiningInto')} <Text style={styles.combinedTitle}>{combinedSheet.title}</Text> · {t('logsheets.merge.entries', { count: combinedEntries })}
                 </Text>
                 <Text style={styles.combinedLink}>{t('common.open')}</Text>
@@ -255,25 +265,25 @@ export default function LogSheetBatch() {
 
             <View style={styles.actions}>
               {summary.finished ? (
-                <Pressable style={[styles.primary, styles.flex]} onPress={handleFinish}>
-                  <Icon name="check" size={16} color={colors.onBrand} />
-                  <Text style={styles.primaryText}>{t('common.done')}</Text>
+                <Pressable style={[styles.primary, styles.action]} onPress={handleFinish}>
+                  <Icon name="check" size={16} color={colors.onAccent} />
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.primaryText}>{t('common.done')}</Text>
                 </Pressable>
               ) : (
-                <Pressable style={[styles.primary, styles.flex]} onPress={handlePauseResume}>
-                  {queue.paused && <Icon name="sync" size={16} color={colors.onBrand} />}
-                  <Text style={styles.primaryText}>{queue.paused ? t('logsheets.batch.resume') : t('logsheets.batch.pause')}</Text>
+                <Pressable style={[styles.primary, styles.action]} onPress={handlePauseResume}>
+                  {queue.paused && <Icon name="sync" size={16} color={colors.onAccent} />}
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.primaryText}>{queue.paused ? t('logsheets.batch.resume') : t('logsheets.batch.pause')}</Text>
                 </Pressable>
               )}
               {summary.failed > 0 && (
-                <Pressable style={[styles.secondary, styles.flex]} onPress={handleRetryAll}>
+                <Pressable style={[styles.secondary, styles.action]} onPress={handleRetryAll}>
                   <Icon name="rotate" size={16} color={colors.textPrimary} />
-                  <Text style={styles.secondaryText}>{t('logsheets.batch.retry', { count: summary.failed })}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.secondaryText}>{t('logsheets.batch.retry', { count: summary.failed })}</Text>
                 </Pressable>
               )}
-              <Pressable style={[styles.secondary, styles.flex]} onPress={source.open}>
+              <Pressable style={[styles.secondary, styles.action]} onPress={source.open}>
                 <Icon name="plus" size={16} color={colors.textPrimary} />
-                <Text style={styles.secondaryText}>{t('logsheets.batch.addPages')}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.secondaryText}>{t('logsheets.batch.addPages')}</Text>
               </Pressable>
             </View>
           </View>
@@ -290,16 +300,16 @@ function Header({ styles, colors, onCancel }: { styles: Styles; colors: ThemeCol
   const t = useT();
   return (
     <View style={styles.header}>
-      <Pressable onPress={() => safeBack()} hitSlop={8} accessibilityLabel={t('common.back')}>
+      <Pressable style={styles.headerButton} onPress={() => safeBack()} accessibilityLabel={t('common.back')}>
         <Icon name="chevronleft" size={22} color={colors.textPrimary} />
       </Pressable>
-      <Text style={styles.title}>{t('logsheets.batch.title')}</Text>
+      <Text maxFontSizeMultiplier={maxFontScale.sheetTitle} style={styles.title}>{t('logsheets.batch.title')}</Text>
       {onCancel ? (
-        <Pressable onPress={onCancel} hitSlop={8} accessibilityLabel={t('logsheets.batch.cancelTitle')}>
+        <Pressable style={styles.headerButton} onPress={onCancel} accessibilityLabel={t('logsheets.batch.cancelTitle')}>
           <Icon name="trash" size={20} color={colors.textPrimary} />
         </Pressable>
       ) : (
-        <View style={{ width: 22 }} />
+        <View style={styles.headerButton} />
       )}
     </View>
   );
@@ -330,97 +340,111 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.bgPrimary },
     flex: { flex: 1 },
+    action: { flexGrow: 1, flexBasis: 130 },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm + 2,
+      paddingHorizontal: spacing.sm,
+      minHeight: controlHeight.header,
+      gap: spacing.xs,
     },
-    title: { color: colors.textPrimary, fontSize: 19, fontFamily: fontFamily.headingSemiBold },
-    list: { padding: spacing.md, gap: spacing.sm, paddingBottom: spacing.xl },
+    headerButton: {
+      width: controlHeight.iconButton,
+      height: controlHeight.iconButton,
+      borderRadius: radius.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    title: { ...textStyles.title, flex: 1, color: colors.textPrimary },
+    list: { paddingHorizontal: spacing.screen, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.sm },
     summaryCard: {
       backgroundColor: colors.bgSurface,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.rule,
+      borderRadius: radius.card,
       padding: spacing.md,
-      gap: spacing.sm,
-      marginBottom: spacing.sm,
+      gap: spacing.stackGap,
+      marginBottom: spacing.md,
     },
     summaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    count: { color: colors.textPrimary, fontSize: 28, fontFamily: fontFamily.monoSemiBold, fontVariant: ['tabular-nums'] },
-    countOf: { color: colors.textSecondary, fontSize: 16, fontFamily: fontFamily.bodyMedium },
-    track: { height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' },
-    fill: { height: '100%', borderRadius: 3, backgroundColor: colors.moneyIn },
-    status: { color: colors.textPrimary, fontSize: 15, fontFamily: fontFamily.bodyMedium },
-    live: { color: colors.textSecondary, fontSize: 14 },
-    eta: { color: colors.textSecondary, fontSize: 14, fontFamily: fontFamily.monoMedium, fontVariant: ['tabular-nums'] },
+    count: { ...textStyles.numericLarge, color: colors.textPrimary },
+    countOf: { ...textStyles.bodyMedium, color: colors.textSecondary },
+    track: { height: 8, borderRadius: radius.pill, backgroundColor: colors.bgSurfaceAlt, overflow: 'hidden' },
+    fill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.moneyIn },
+    status: { ...textStyles.bodyMedium, color: colors.textPrimary },
+    live: { ...textStyles.caption, color: colors.textSecondary },
+    eta: { ...textStyles.numericSmall, color: colors.textSecondary },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs + 2 },
     pill: {
       alignSelf: 'flex-start',
-      borderRadius: radius.full,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 3,
-      fontSize: 13,
-      fontFamily: fontFamily.bodySemiBold,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.sm + 2,
+      paddingVertical: spacing.xs,
+      ...textStyles.label,
       overflow: 'hidden',
     },
-    pillGood: { color: colors.moneyIn, backgroundColor: colors.moneyIn + '26' },
-    pillWarn: { color: colors.warning, backgroundColor: colors.warning + '26' },
-    pillBad: { color: colors.moneyOut, backgroundColor: colors.moneyOut + '26' },
+    pillGood: { color: colors.moneyIn, backgroundColor: colors.moneyInSoft },
+    pillWarn: { color: colors.warning, backgroundColor: colors.bgSurfaceAlt },
+    pillBad: { color: colors.moneyOut, backgroundColor: colors.moneyOutSoft },
     pillRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2 },
     combined: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      borderRadius: radius.button,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingHorizontal: spacing.sm + 2,
+      borderRadius: radius.input,
+      backgroundColor: colors.bgSurfaceAlt,
+      minHeight: controlHeight.iconButton,
+      paddingHorizontal: spacing.stackGap,
       paddingVertical: spacing.sm,
     },
-    combinedText: { flex: 1, color: colors.textSecondary, fontSize: 14 },
-    combinedTitle: { color: colors.textPrimary, fontFamily: fontFamily.bodySemiBold },
-    combinedLink: { color: colors.brand, fontSize: 14, fontFamily: fontFamily.bodySemiBold },
+    combinedText: { ...textStyles.caption, flex: 1, color: colors.textSecondary },
+    combinedTitle: { ...textStyles.label, color: colors.textPrimary },
+    combinedLink: { ...textStyles.label, color: colors.textPrimary, textDecorationLine: 'underline' },
     hint: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' },
-    hintText: { flex: 1, color: colors.textSecondary, fontSize: 13.5, lineHeight: 18 },
-    actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+    hintText: { ...textStyles.caption, flex: 1, color: colors.textSecondary },
+    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
     primary: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: spacing.xs + 2,
-      backgroundColor: colors.brand,
-      boxShadow: `0 3px 0 ${colors.pressEdge}`,
+      backgroundColor: colors.accent,
       borderRadius: radius.button,
-      paddingVertical: spacing.sm + 4,
+      minHeight: controlHeight.button,
+      paddingHorizontal: spacing.md,
     },
-    primaryText: { color: colors.onBrand, fontSize: 15, fontFamily: fontFamily.bodySemiBold },
+    primaryText: { ...textStyles.button, color: colors.onAccent, flexShrink: 1, textAlign: 'center' },
     secondary: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: spacing.xs + 2,
       borderRadius: radius.button,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingVertical: spacing.sm + 3,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.textPrimary,
+      minHeight: controlHeight.button,
+      paddingHorizontal: spacing.md,
     },
-    secondaryText: { color: colors.textPrimary, fontSize: 15, fontFamily: fontFamily.bodyMedium },
+    secondaryText: { ...textStyles.button, color: colors.textPrimary, flexShrink: 1, textAlign: 'center' },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm + 4,
+      gap: spacing.stackGap,
       backgroundColor: colors.bgSurface,
       borderRadius: radius.card,
-      padding: spacing.sm + 2,
-      borderWidth: 1,
-      borderColor: 'transparent',
+      padding: spacing.stackGap,
+      borderWidth: borderWidth.strong,
+      borderColor: colors.bgSurface,
     },
-    rowActive: { borderColor: colors.moneyIn },
-    thumb: { width: 48, height: 64, borderRadius: 8, backgroundColor: colors.bgElevated },
-    rowBody: { flex: 1, gap: 3 },
-    rowTitle: { color: colors.textPrimary, fontSize: 16, fontFamily: fontFamily.bodySemiBold },
-    rowMeta: { color: colors.textSecondary, fontSize: 13.5 },
+    rowActive: { borderColor: colors.textPrimary },
+    thumb: { width: 48, height: 64, borderRadius: radius.sm, backgroundColor: colors.bgSurfaceAlt },
+    rowBody: { flex: 1, gap: spacing.xs },
+    rowTitle: { ...textStyles.bodyStrong, color: colors.textPrimary },
+    rowMeta: { ...textStyles.caption, color: colors.textSecondary },
+    removeButton: {
+      width: controlHeight.iconButton,
+      height: controlHeight.iconButton,
+      borderRadius: radius.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
   });

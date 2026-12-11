@@ -3,83 +3,117 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-pKVN9BpIw/MqUBMUIK/qUzdEandh4k3NOsk9hQ1l3Hk='; style-src 'unsafe-inline'; connect-src https://*.supabase.co http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-NavHdzLhYVRek6M9BiZ1I4C1TWNyEKsqGGPuMwGtves='; style-src 'unsafe-inline'; connect-src https://*.supabase.co http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#121118">
+<meta name="theme-color" content="#F4F5F1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C0F0D" media="(prefers-color-scheme: dark)">
 <title>Shared account - TabKeep</title>
 <style>
 :root{
-  --bg:#F6F5FB;--card:#fff;--card2:#EFECFA;--text:#1B1A22;--muted:#5E5B70;--line:#E2DFEE;
-  --accent:#6B54E0;--accent-bg:#E9E4FF;--owe:#C62828;--owe-bg:#FDECEC;--paid:#13803F;--paid-bg:#E5F5EB;
-  --flash:#FFF3C4;
+  --bg:#F4F5F1;--card:#FFFFFF;--card2:#E9EBE6;--pressed:#DCE0D8;--text:#0E1210;--muted:#454B46;--faint:#5C635D;--line:#E4E7E0;--rule:#D5D9D2;
+  --accent:#CFF560;--on-accent:#0E1210;--accent-bg:#EAF9BE;--owe:#B3261E;--owe-bg:#F8E1DF;--paid:#136C3A;--paid-bg:#DDEFE3;
+  --flash:#EAF9BE;--skel:#E9EBE6;--skel2:#F1F2EE;
+  --sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
 @media (prefers-color-scheme:dark){
   :root{
-    --bg:#121118;--card:#1C1A26;--card2:#25222F;--text:#F2F0FA;--muted:#A7A3BC;--line:#2E2B3A;
-    --accent:#B9ABFF;--accent-bg:#2C2650;--owe:#FF8F8F;--owe-bg:#3A1D24;--paid:#6EE7A0;--paid-bg:#17321F;
-    --flash:#3B3560;
+    --bg:#0C0F0D;--card:#151916;--card2:#1E231F;--pressed:#2A302B;--text:#F2F4EF;--muted:#B6BCB5;--faint:#98A097;--line:#222823;--rule:#2E352F;
+    --accent:#D4F66A;--on-accent:#0E1210;--accent-bg:#232B12;--owe:#FF8C84;--owe-bg:#3A1D1B;--paid:#5FD59C;--paid-bg:#143323;
+    --flash:#232B12;--skel:#1E231F;--skel2:#2A302B;
   }
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
-.wrap{max-width:520px;margin:0 auto;padding:16px 16px 32px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-.brand{font-weight:700;letter-spacing:.2px;color:var(--accent);font-size:16px}
-.lang{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card)}
-.lang button{min-height:44px;min-width:44px;padding:0 14px;border:0;background:transparent;color:var(--muted);font:600 14px inherit;font-family:inherit;cursor:pointer}
-.lang button[aria-pressed="true"]{background:var(--accent-bg);color:var(--accent)}
-h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
-.status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px;margin-bottom:14px}
-.dot{width:10px;height:10px;border-radius:50%;background:var(--paid);flex:none;animation:pulse 2s infinite}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/22px var(--sans);font-variant-numeric:tabular-nums lining-nums;-webkit-font-smoothing:antialiased}
+button{font-family:var(--sans)}
+.wrap{max-width:560px;margin:0 auto;padding:16px 16px 40px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:20px}
+.brand{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:17px;line-height:24px;letter-spacing:-.2px;color:var(--text)}
+.brand::before{content:"";width:24px;height:24px;border-radius:8px;background:var(--accent) linear-gradient(var(--on-accent),var(--on-accent)) center/10px 2px no-repeat}
+.lang{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
+.lang button{min-height:40px;min-width:48px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:var(--muted);font:600 13px/1 var(--sans);cursor:pointer}
+.lang button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0 0 10px;overflow-wrap:anywhere}
+.status{display:inline-flex;align-items:center;gap:8px;min-height:30px;padding:0 4px 0 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted);font:600 12px/17px var(--sans);margin-bottom:16px}
+.status:not(.off){padding-right:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--paid);flex:none;animation:pulse 2s infinite}
+.status.off{background:var(--owe-bg);border-color:transparent}
 .status.off .dot{background:var(--owe);animation:none}
 .status.off #statusText{color:var(--owe)}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(60,200,120,.55)}70%{box-shadow:0 0 0 8px rgba(60,200,120,0)}100%{box-shadow:0 0 0 0 rgba(60,200,120,0)}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
-.bal{text-align:center;padding:22px 16px}
-.bal .lbl{font-size:15px;color:var(--muted);overflow-wrap:anywhere}
-.bal .amt{font-size:36px;font-weight:800;line-height:1.15;margin-top:6px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.bal.owe{border-color:var(--owe)}.bal.owe .amt{color:var(--owe)}
-.bal.theyowe{border-color:var(--paid)}.bal.theyowe .amt{color:var(--paid)}
-.bal.settled .amt{color:var(--accent)}
-.totals{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 20px}
-.tot{padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
-.tot .k{font-size:14px;color:var(--muted)}
-.tot .v{font-size:18px;font-weight:700;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+@keyframes pulse{0%{opacity:1}50%{opacity:.35}100%{opacity:1}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.bal{padding:16px}
+.bal-top{display:flex;align-items:center;gap:12px}
+.badge,.tile{width:40px;height:40px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;background:var(--card2);color:var(--text)}
+.tile{border-radius:12px}
+.badge svg,.tile svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.bal-txt{min-width:0;flex:1}
+.bal .lbl{font-weight:600;font-size:15px;line-height:21px;color:var(--text);overflow-wrap:anywhere}
+.bal .last{font-weight:500;font-size:12px;line-height:17px;color:var(--faint);margin-top:2px}
+.bal .amt{font-size:22px;font-weight:700;line-height:28px;letter-spacing:-.4px;text-align:right;flex:none;max-width:50%;overflow-wrap:anywhere}
+.bal.owe .badge{background:var(--owe-bg);color:var(--owe)}.bal.owe .amt{color:var(--owe)}
+.bal.theyowe .badge{background:var(--paid-bg);color:var(--paid)}.bal.theyowe .amt{color:var(--paid)}
+.bal.settled .badge{background:var(--accent);color:var(--on-accent)}
+.divider{height:1px;background:var(--line);margin:14px 0 12px}
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tot+.tot{border-left:1px solid var(--line);padding-left:12px}
+.tot .k{font-weight:500;font-size:12px;line-height:17px;color:var(--faint)}
+.tot .v{font-size:15px;font-weight:700;line-height:22px;margin-top:2px;overflow-wrap:anywhere}
 .tot.recv .v{color:var(--owe)}.tot.gave .v{color:var(--paid)}
-.sec{display:flex;align-items:center;justify-content:space-between;margin:6px 2px 8px}
-.sec h2{font-size:16px;margin:0}
-.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font:600 14px system-ui,sans-serif;cursor:pointer}
-.day{font-size:14px;font-weight:700;color:var(--muted);margin:16px 4px 6px;text-transform:uppercase;letter-spacing:.4px}
-.row{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;transition:background-color .6s}
+.sec{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:24px 4px 4px}
+.sec h2{font-weight:700;font-size:17px;line-height:24px;margin:0}
+.btn{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--rule);background:var(--card);color:var(--text);font:600 13px/1 var(--sans);cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);min-height:44px;padding:0 20px;font-size:15px}
+.btn.sm{min-height:24px;padding:0 10px;font-size:12px;background:var(--card);border-color:transparent;color:var(--owe)}
+.notice{margin:12px 0 0;padding:10px 14px;border-radius:12px;background:var(--accent-bg);color:var(--text);font:500 13px/18px var(--sans)}
+.day{display:flex;justify-content:space-between;gap:12px;font-weight:600;font-size:13px;line-height:18px;color:var(--muted);margin:20px 4px 8px}
+.day .dt{color:var(--faint);font-weight:600}
+.grp{overflow:hidden}
+.row{display:flex;gap:12px;align-items:center;padding:12px 14px;transition:background-color .6s}
+.row+.row{border-top:1px solid var(--line)}
 .row.flash{background:var(--flash)}
+.row.recv .tile{background:var(--owe-bg);color:var(--owe)}
+.row.gave .tile{background:var(--paid-bg);color:var(--paid)}
 .row .l{min-width:0;flex:1}
-.note{font-weight:600;overflow-wrap:anywhere;word-break:break-word}
-.meta{font-size:14px;color:var(--muted);margin-top:2px}
-.tag{display:inline-block;font-size:14px;font-weight:700;padding:0 8px;border-radius:999px;background:var(--accent-bg);color:var(--accent);margin:4px 6px 0 0;line-height:1.5}
+.note{font-weight:600;font-size:15px;line-height:21px;overflow-wrap:anywhere;word-break:break-word}
+.meta{font-weight:500;font-size:12px;line-height:17px;color:var(--faint);margin-top:2px}
+.tag{display:inline-block;font:600 11px/20px var(--sans);padding:0 8px;border-radius:999px;background:var(--accent);color:var(--on-accent);margin:6px 6px 0 0}
 .row .r{text-align:right;flex:none;max-width:45%}
-.what{font-size:14px;font-weight:700;border-radius:8px;padding:0 8px;display:inline-block}
-.what.recv{color:var(--owe);background:var(--owe-bg)}
-.what.gave{color:var(--paid);background:var(--paid-bg)}
-.am{font-weight:800;font-size:17px;margin-top:3px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.am{font-weight:700;font-size:15px;line-height:21px;overflow-wrap:anywhere}
 .am.recv{color:var(--owe)}.am.gave{color:var(--paid)}
-.run{font-size:14px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
-.empty,.msg{text-align:center;color:var(--muted);padding:28px 12px}
-.big{padding:40px 20px;text-align:center}
-.big .ic{font-size:44px;line-height:1}
-.big h1{font-size:22px;margin:14px 0 8px}
+.run{font-weight:500;font-size:12px;line-height:17px;color:var(--faint);margin-top:2px;overflow-wrap:anywhere}
+.empty{text-align:center;color:var(--muted);padding:28px 16px;background:var(--card);border:1px solid var(--line);border-radius:16px;margin-top:8px}
+.big{padding:32px 20px;text-align:center}
+.big .ic{width:56px;height:56px;border-radius:50%;margin:0 auto;display:flex;align-items:center;justify-content:center;background:var(--card2);font-size:26px;line-height:1}
+.big h1{font-size:20px;line-height:28px;margin:16px 0 8px}
 .big p{color:var(--muted);margin:0 0 8px}
-.loading{text-align:center;color:var(--muted);padding:60px 0}
-.foot{margin-top:26px;text-align:center;font-size:14px;color:var(--muted)}
+.big .btn{margin-top:12px}
+.loading .sk{background:linear-gradient(90deg,var(--skel) 0%,var(--skel2) 50%,var(--skel) 100%) 0 0/200% 100%;border-radius:8px;animation:shim 1.4s linear infinite}
+.loading .sk-h{width:62%;height:28px;margin:2px 0 12px}
+.loading .sk-pill{width:120px;height:30px;border-radius:999px;margin-bottom:16px}
+.loading .sk-row{display:flex;align-items:center;gap:12px}
+.loading .sk-c{width:40px;height:40px;border-radius:50%;flex:none}
+.loading .sk-t{flex:1}
+.loading .sk-l{height:12px;margin:4px 0}
+.loading .sk-a{width:84px;height:18px}
+.loading .grp .sk-row{padding:12px 14px}
+.loading .grp .sk-row+.sk-row{border-top:1px solid var(--line)}
+.loading .sk-d{width:90px;height:12px;margin:24px 4px 10px}
+.loading .lt{text-align:center;color:var(--muted);font-size:13px;margin-top:16px}
+@keyframes shim{0%{background-position:100% 0}100%{background-position:-100% 0}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.foot{margin-top:28px;text-align:center;font-weight:500;font-size:12px;line-height:17px;color:var(--faint)}
 [hidden]{display:none!important}
-@media (prefers-reduced-motion:reduce){.dot{animation:none}.row{transition:none}}
-@media (min-width:700px){.wrap{padding-top:32px}.bal .amt{font-size:42px}}
+@media (prefers-reduced-motion:reduce){.dot,.loading .sk{animation:none}.row{transition:none}}
+@media (min-width:700px){.wrap{padding-top:32px}h1{font-size:28px;line-height:36px}}
 @media print{
-  :root{--bg:#fff;--card:#fff;--text:#000;--muted:#444;--line:#bbb;--owe:#a00;--paid:#070;--accent:#000;--accent-bg:#eee;--flash:#fff;--owe-bg:#fff;--paid-bg:#fff}
+  :root{--bg:#fff;--card:#fff;--card2:#fff;--text:#000;--muted:#444;--faint:#555;--line:#bbb;--rule:#bbb;--owe:#B3261E;--paid:#136C3A;--accent:#fff;--on-accent:#000;--accent-bg:#fff;--flash:#fff;--owe-bg:#fff;--paid-bg:#fff}
   .lang,.btn,.status,#printBtn{display:none!important}
   .row{break-inside:avoid}
+  .tag,.badge,.tile{border:1px solid #000}
   .wrap{max-width:none;padding:0}
 }
 </style>
@@ -94,27 +128,54 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
     </div>
   </div>
 
-  <div id="loading" class="loading">Loading...</div>
+  <div id="loading" class="loading" role="status" aria-live="polite">
+    <div aria-hidden="true" id="skel">
+      <div class="sk sk-h"></div>
+      <div class="sk sk-pill"></div>
+      <div class="card bal">
+        <div class="sk-row"><div class="sk sk-c"></div><div class="sk-t"><div class="sk sk-l" style="width:70%"></div><div class="sk sk-l" style="width:40%"></div></div><div class="sk sk-a"></div></div>
+        <div class="divider"></div>
+        <div class="sk-row"><div class="sk-t"><div class="sk sk-l" style="width:60%"></div></div><div class="sk-t"><div class="sk sk-l" style="width:60%"></div></div></div>
+      </div>
+      <div class="sk sk-d"></div>
+      <div class="card grp">
+        <div class="sk-row"><div class="sk sk-c" style="border-radius:12px"></div><div class="sk-t"><div class="sk sk-l" style="width:55%"></div><div class="sk sk-l" style="width:30%"></div></div><div class="sk sk-a"></div></div>
+        <div class="sk-row"><div class="sk sk-c" style="border-radius:12px"></div><div class="sk-t"><div class="sk sk-l" style="width:45%"></div><div class="sk sk-l" style="width:25%"></div></div><div class="sk sk-a"></div></div>
+        <div class="sk-row"><div class="sk sk-c" style="border-radius:12px"></div><div class="sk-t"><div class="sk sk-l" style="width:60%"></div><div class="sk sk-l" style="width:35%"></div></div><div class="sk sk-a"></div></div>
+      </div>
+    </div>
+    <div class="lt" id="loadingText"></div>
+    <div class="big" id="loadRetryWrap" hidden><button type="button" class="btn pri" id="loadRetry"></button></div>
+  </div>
 
   <div id="errorView" class="card big" hidden>
     <div class="ic" id="errIcon" aria-hidden="true"></div>
     <h1 id="errTitle" dir="auto"></h1>
     <p id="errBody"></p>
+    <button type="button" class="btn pri" id="errRetry" hidden></button>
   </div>
 
   <main id="ledger" hidden>
     <h1 id="title" dir="auto"></h1>
     <div class="status" id="statusBar" role="status" aria-live="polite">
-      <span class="dot" aria-hidden="true"></span><span id="statusText"></span>
+      <span class="dot" aria-hidden="true"></span><span id="statusText"></span><button type="button" class="btn sm" id="retryBtn" hidden></button>
     </div>
     <section class="card bal" id="balCard" aria-live="polite">
-      <div class="lbl" id="balLabel" dir="auto"></div>
-      <div class="amt" id="balAmount"></div>
+      <div class="bal-top">
+        <span class="badge" id="balIcon" aria-hidden="true"></span>
+        <div class="bal-txt">
+          <div class="lbl" id="balLabel" dir="auto"></div>
+          <div class="last" id="balLast"></div>
+        </div>
+        <div class="amt" id="balAmount"></div>
+      </div>
+      <div class="divider"></div>
+      <div class="totals">
+        <div class="tot recv"><div class="k" id="kRecv"></div><div class="v" id="vRecv"></div></div>
+        <div class="tot gave"><div class="k" id="kGave"></div><div class="v" id="vGave"></div></div>
+      </div>
     </section>
-    <div class="totals">
-      <div class="tot recv"><div class="k" id="kRecv"></div><div class="v" id="vRecv"></div></div>
-      <div class="tot gave"><div class="k" id="kGave"></div><div class="v" id="vGave"></div></div>
-    </div>
+    <div class="notice" id="truncNote" hidden></div>
     <div class="sec">
       <h2 id="histTitle"></h2>
       <button type="button" class="btn" id="printBtn"></button>
@@ -140,7 +201,7 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
       theyOwe: function (o) { return o + ' owes you'; },
       settled: 'All settled',
       recvK: 'You received', gaveK: 'You gave',
-      history: 'History', print: 'Download PDF / Print',
+      history: 'History', print: 'Save as PDF or print',
       today: 'Today', yesterday: 'Yesterday',
       you_recv: 'You received', you_gave: 'You gave',
       fbRecv: 'Money you received', fbGave: 'Money you paid back',
@@ -148,14 +209,16 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
       running: 'Balance after: ', runOwe: 'you owe ', runTheyOwe: 'owes you ', runSettled: 'settled',
       live: 'Live', justNow: 'Updated just now', ago: function (s) { return 'Updated ' + s + 's ago'; },
       agoM: function (m) { return 'Updated ' + m + ' min ago'; },
-      offline: 'Offline - retrying', noEntries: 'No entries yet.',
-      foot: 'Read-only view · Powered by TabKeep',
+      offline: 'Offline. Retrying…', noEntries: 'No entries yet.',
+      foot: 'Read-only view · TabKeep',
       owner: 'The owner',
-      e_nf_t: 'This link does not work', e_nf_b: 'The link looks wrong or incomplete. Please ask the person who sent it to share it again.',
+      e_nf_t: 'This link does not work', e_nf_b: 'This link is incomplete or wrong. Ask the person who sent it to send it again.',
       e_rv_t: function (o) { return o + ' has stopped sharing this account'; },
-      e_rv_b: 'You can no longer see this account. If you think this is a mistake, please contact them directly.',
-      e_rm_t: 'This account is no longer available', e_rm_b: 'It has been removed by the owner. Please contact them if you have questions.',
-      e_net: 'Could not load. Retrying...'
+      e_rv_b: "You can't view this account anymore. Contact them if you think this is a mistake.",
+      e_rm_t: 'This account is no longer available', e_rm_b: 'The owner removed it. Contact them if you have questions.',
+      e_net: "Couldn't load. Retrying…",
+      retry: 'Retry', last: 'Last', settledSub: 'Nothing to pay either way',
+      trunc: 'Showing recent entries only. The balance includes older entries.'
     },
     ur: {
       loading: 'Load ho raha hai...',
@@ -164,7 +227,7 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
       theyOwe: function (o) { return o + ' ne aap ko dene hain'; },
       settled: 'Hisaab barabar',
       recvK: 'Aap ko mile', gaveK: 'Aap ne diye',
-      history: 'Tafseel', print: 'PDF / Print',
+      history: 'Tafseel', print: 'PDF save ya print karein',
       today: 'Aaj', yesterday: 'Kal',
       you_recv: 'Aap ko mile', you_gave: 'Aap ne diye',
       fbRecv: 'Paise mile', fbGave: 'Paise wapas diye',
@@ -172,14 +235,16 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
       running: 'Baad mein hisaab: ', runOwe: 'aap ne dene hain ', runTheyOwe: 'aap ko milne hain ', runSettled: 'barabar',
       live: 'Live', justNow: 'Abhi update hua', ago: function (s) { return s + ' sec pehle update hua'; },
       agoM: function (m) { return m + ' min pehle update hua'; },
-      offline: 'Internet nahi - dobara koshish ho rahi hai', noEntries: 'Abhi koi entry nahi.',
-      foot: 'Sirf dekhne ke liye · Powered by TabKeep',
+      offline: 'Internet nahi. Dobara koshish ho rahi hai…', noEntries: 'Abhi koi entry nahi.',
+      foot: 'Sirf dekhne ke liye · TabKeep',
       owner: 'Maalik',
       e_nf_t: 'Yeh link kaam nahi kar raha', e_nf_b: 'Link ghalat ya adhoora lagta hai. Bhejne wale se dobara link maangein.',
       e_rv_t: function (o) { return o + ' ne yeh hisaab share karna band kar diya hai'; },
       e_rv_b: 'Ab aap yeh hisaab nahi dekh sakte. Agar ghalti lagti hai to un se rabta karein.',
       e_rm_t: 'Yeh hisaab ab maujood nahi', e_rm_b: 'Maalik ne isay hata diya hai. Sawal ho to un se rabta karein.',
-      e_net: 'Load nahi hua. Dobara koshish ho rahi hai...'
+      e_net: 'Load nahi hua. Dobara koshish ho rahi hai…',
+      retry: 'Dobara koshish', last: 'Aakhri', settledSub: 'Kisi ka kuch baqi nahi',
+      trunc: 'Sirf haal ki entries dikh rahi hain. Hisaab mein purani entries bhi shamil hain.'
     }
   };
 
@@ -234,6 +299,19 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
     if (text != null) n.textContent = text;
     return n;
   }
+  var ICONS = { out: 'M7 17L17 7M9 7h8v8', in: 'M17 7L7 17M15 17H7V9', ok: 'M5 12.5l4.5 4.5L19 7' };
+  function icon(name) {
+    var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    path.setAttribute('d', ICONS[name]);
+    svg.appendChild(path);
+    return svg;
+  }
+  function setIcon(node, name) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+    node.appendChild(icon(name));
+  }
   function dayKey(ms) { var d = new Date(ms); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
   function dayLabel(ms) {
     var now = Date.now();
@@ -264,6 +342,7 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
     $('errTitle').textContent = title;
     $('errBody').textContent = body;
     state.errKind = kind;
+    $('errRetry').hidden = stopped || kind === 'not_found';
     showView('error');
     document.title = 'TabKeep';
   }
@@ -291,7 +370,11 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
 
   function renderStatic() {
     var t = tx();
-    $('loading').textContent = t.loading;
+    $('loadingText').textContent = state.offline ? t.e_net : t.loading;
+    $('loadRetry').textContent = t.retry;
+    $('errRetry').textContent = t.retry;
+    $('retryBtn').textContent = t.retry;
+    $('truncNote').textContent = t.trunc;
     $('langEn').setAttribute('aria-pressed', String(lang === 'en'));
     $('langUr').setAttribute('aria-pressed', String(lang === 'ur'));
     document.documentElement.lang = lang === 'ur' ? 'ur-Latn' : 'en';
@@ -305,6 +388,7 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
 
   function renderStatus() {
     var t = tx(), bar = $('statusBar'), txt = $('statusText');
+    $('retryBtn').hidden = !state.offline;
     if (state.offline) { bar.classList.add('off'); txt.textContent = t.offline; return; }
     bar.classList.remove('off');
     if (!state.lastOk) { txt.textContent = t.live; return; }
@@ -318,10 +402,17 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
     document.title = (d.owner_name ? d.owner_name + ' - ' : '') + 'TabKeep';
     var bal = toBig(d.balance), card = $('balCard');
     card.className = 'card bal';
-    if (bal > 0n) { card.classList.add('owe'); $('balLabel').textContent = t.owe(owner); $('balAmount').textContent = money(bal); }
-    else if (bal < 0n) { card.classList.add('theyowe'); $('balLabel').textContent = t.theyOwe(owner); $('balAmount').textContent = money(-bal); }
-    else { card.classList.add('settled'); $('balLabel').textContent = ''; $('balAmount').textContent = t.settled; }
-    var gaveSum = 0n, recvSum = 0n, es = d.entries || [];
+    if (bal > 0n) { card.classList.add('owe'); setIcon($('balIcon'), 'out'); $('balLabel').textContent = t.owe(owner); $('balAmount').textContent = money(bal); }
+    else if (bal < 0n) { card.classList.add('theyowe'); setIcon($('balIcon'), 'in'); $('balLabel').textContent = t.theyOwe(owner); $('balAmount').textContent = money(-bal); }
+    else { card.classList.add('settled'); setIcon($('balIcon'), 'ok'); $('balLabel').textContent = t.settled; $('balAmount').textContent = money(0n); }
+    var es = d.entries || [], lastMs = null;
+    for (var j = 0; j < es.length; j++) {
+      var ms = new Date(es[j].occurred_at).getTime();
+      if (!isNaN(ms) && (lastMs === null || ms > lastMs)) lastMs = ms;
+    }
+    $('balLast').textContent = lastMs === null ? (bal === 0n ? t.settledSub : '') : t.last + ' · ' + dayLabel(lastMs);
+    $('truncNote').hidden = d.truncated !== true;
+    var gaveSum = 0n, recvSum = 0n;
     for (var i = 0; i < es.length; i++) {
       var a = toBig(es[i].amount);
       if (es[i].direction === 'gave') gaveSum += a; else recvSum += a;
@@ -334,14 +425,18 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
   function buildRow(r, id) {
     var t = tx(), e = r.e, isRecv = e.direction === 'gave';
     var cls = isRecv ? 'recv' : 'gave';
-    var row = el('div', 'row');
+    var row = el('div', 'row ' + cls);
     row.setAttribute('data-id', id);
+    var tile = el('span', 'tile');
+    tile.setAttribute('aria-hidden', 'true');
+    tile.appendChild(icon(isRecv ? 'in' : 'out'));
+    row.appendChild(tile);
     var l = el('div', 'l');
     var note = el('div', 'note', e.note || (isRecv ? t.fbRecv : t.fbGave));
     note.setAttribute('dir', 'auto');
     l.appendChild(note);
-    l.appendChild(el('div', 'meta', timeLabel(e.occurred_at)));
-    l.appendChild(el('div', 'run', runText(r.run)));
+    var tm = timeLabel(e.occurred_at);
+    l.appendChild(el('div', 'meta', (isRecv ? t.you_recv : t.you_gave) + (tm ? ' · ' + tm : '')));
     var tags = el('div');
     if (state.flash[id] && state.flash[id].until > Date.now()) {
       row.classList.add('flash');
@@ -351,8 +446,8 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
     if (tags.firstChild) l.appendChild(tags);
     row.appendChild(l);
     var rr = el('div', 'r');
-    rr.appendChild(el('span', 'what ' + cls, isRecv ? t.you_recv : t.you_gave));
     rr.appendChild(el('div', 'am ' + cls, money(r.a)));
+    rr.appendChild(el('div', 'run', runText(r.run)));
     row.appendChild(rr);
     return row;
   }
@@ -362,11 +457,24 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
     while (list.firstChild) list.removeChild(list.firstChild);
     var rows = computeRows(d.entries || [], openingOf(d)).reverse();
     if (!rows.length) { list.appendChild(el('div', 'empty', t.noEntries)); return; }
-    var cur = null;
+    var totals = {};
+    for (var j = 0; j < rows.length; j++) {
+      var dk = dayKey(rows[j].e.occurred_at);
+      totals[dk] = (totals[dk] || 0n) + (rows[j].a < 0n ? -rows[j].a : rows[j].a);
+    }
+    var cur = null, grp = null;
     for (var i = 0; i < rows.length; i++) {
       var k = dayKey(rows[i].e.occurred_at);
-      if (k !== cur) { cur = k; list.appendChild(el('div', 'day', dayLabel(rows[i].e.occurred_at))); }
-      list.appendChild(buildRow(rows[i], String(rows[i].e.id)));
+      if (k !== cur) {
+        cur = k;
+        var head = el('div', 'day');
+        head.appendChild(el('span', null, dayLabel(rows[i].e.occurred_at)));
+        head.appendChild(el('span', 'dt', money(totals[k])));
+        list.appendChild(head);
+        grp = el('div', 'card grp');
+        list.appendChild(grp);
+      }
+      grp.appendChild(buildRow(rows[i], String(rows[i].e.id)));
     }
   }
 
@@ -451,6 +559,7 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
       if (!j || typeof j !== 'object') throw new Error('bad');
       if (j.ok === true && j.entries != null && !Array.isArray(j.entries)) throw new Error('bad');
       failures = 0; state.offline = false; state.lastOk = Date.now();
+      $('loadRetryWrap').hidden = true;
       if (j.ok === true) {
         applyData(j);
         schedule(6000);
@@ -462,7 +571,7 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
       renderStatus();
     }).catch(function () {
       failures++; state.offline = true;
-      if (!state.data && $('loading').hidden === false) $('loading').textContent = tx().e_net;
+      if (!state.data && $('loading').hidden === false) { $('loadingText').textContent = tx().e_net; $('loadRetryWrap').hidden = false; }
       renderStatus();
       schedule(Math.min(20000 * Math.pow(2, Math.min(failures - 1, 3)), 120000));
     }).then(function () {
@@ -487,6 +596,10 @@ h1{font-size:18px;margin:4px 0 2px;overflow-wrap:anywhere}
   $('langEn').addEventListener('click', function () { setLang('en'); });
   $('langUr').addEventListener('click', function () { setLang('ur'); });
   $('printBtn').addEventListener('click', function () { window.print(); });
+  function retryNow() { if (stopped) return; clearTimeout(timer); poll(); }
+  $('retryBtn').addEventListener('click', retryNow);
+  $('loadRetry').addEventListener('click', retryNow);
+  $('errRetry').addEventListener('click', retryNow);
 
   setInterval(renderStatus, 1000);
 

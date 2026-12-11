@@ -1,8 +1,8 @@
 import { MIN_PASSWORD_LENGTH } from '../../src/lib/validateEmail';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AuthError, AuthField, AuthShell } from '../../src/components/auth/AuthKit';
-import { TactileButton } from '../../src/components/ledger/TactileButton';
+import { AuthError, AuthField, AuthShell, authPrimaryButton, useResetOnBlur } from '../../src/components/auth/AuthKit';
+import { ActionButton } from '../../src/components/ui/ActionButton';
 import { haptics } from '../../src/lib/haptics';
 import { useAppFlowStore } from '../../src/store/useAppFlowStore';
 import { useDialogStore } from '../../src/store/useDialogStore';
@@ -17,6 +17,13 @@ export default function ResetPassword() {
   const updatePassword = useAppFlowStore((s) => s.updatePassword);
   const signOut = useAppFlowStore((s) => s.signOut);
   const passwordRecovery = useAppFlowStore((s) => s.passwordRecovery);
+
+  const formKey = useResetOnBlur(() => {
+    setPassword('');
+    setConfirmPassword('');
+    setError(null);
+    setSubmitting(false);
+  });
 
   useEffect(() => {
     if (!passwordRecovery) router.replace('/sign-in');
@@ -65,6 +72,7 @@ export default function ResetPassword() {
   return (
     <AuthShell title={t('auth.reset.title')} subtitle={t('auth.reset.subtitle')}>
       <AuthField
+        key={`password-${formKey}`}
         label={t('auth.reset.newPassword')}
         value={password}
         onChangeText={(text) => {
@@ -76,6 +84,7 @@ export default function ResetPassword() {
         textContentType="newPassword"
       />
       <AuthField
+        key={`confirm-${formKey}`}
         label={t('auth.reset.confirmPassword')}
         value={confirmPassword}
         onChangeText={(text) => {
@@ -89,13 +98,14 @@ export default function ResetPassword() {
 
       <AuthError message={error} />
 
-      <TactileButton
+      <ActionButton
         label={t('auth.reset.update')}
         onPress={handleUpdatePassword}
+        style={authPrimaryButton}
         disabled={submitting || !password || !confirmPassword}
         loading={submitting}
       />
-      <TactileButton label={t('common.cancel')} onPress={handleCancel} variant="secondary" disabled={submitting} />
+      <ActionButton label={t('common.cancel')} onPress={handleCancel} variant="ghost" disabled={submitting} />
     </AuthShell>
   );
 }

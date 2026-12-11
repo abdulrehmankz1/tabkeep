@@ -1,64 +1,59 @@
-import { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LedgerRow, LedgerSection } from '../src/components/ledger/LedgerList';
-import { ScreenHeader } from '../src/components/ledger/ScreenHeader';
-import { haptics } from '../src/lib/haptics';
-import { ThemePreference, useSettingsStore } from '../src/store/useSettingsStore';
-import { spacing, textStyles, ThemeColors, useTheme } from '../src/theme';
+import {
+  PageTitle,
+  SettingsGroup,
+  SettingsNote,
+  SettingsRow,
+} from '../src/components/settings/SettingsList';
+import { FadeInUpView } from '../src/components/motion/FadeInUpView';
+import { ScreenHeader } from '../src/components/ui';
 import { useT } from '../src/i18n';
+import { haptics } from '../src/lib/haptics';
 import { safeBack } from '../src/lib/navGuard';
+import { ThemePreference, useSettingsStore } from '../src/store/useSettingsStore';
+import { spacing, useTheme } from '../src/theme';
 
 const OPTIONS: ThemePreference[] = ['dark', 'light', 'system'];
 
 export default function Theme() {
   const t = useT();
+  const colors = useTheme();
   const themePreference = useSettingsStore((s) => s.themePreference);
   const setThemePreference = useSettingsStore((s) => s.setThemePreference);
-  const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScreenHeader title={t('settings.theme.title')} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.note}>{t('settings.theme.note')}</Text>
-        <LedgerSection>
-          {OPTIONS.map((opt) => (
-            <LedgerRow
-              key={opt}
-              title={t(`settings.theme.${opt}`)}
-              subtitle={t(`settings.theme.${opt}.desc`)}
-              selected={themePreference === opt}
-              onPress={() => {
-                haptics.select();
-                setThemePreference(opt);
-                safeBack();
-              }}
-            />
-          ))}
-        </LedgerSection>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.bgPrimary }]} edges={['top']}>
+      <ScreenHeader />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <PageTitle title={t('settings.theme.title')} />
+        <FadeInUpView index={0}>
+          <SettingsGroup style={styles.list}>
+            {OPTIONS.map((opt) => (
+              <SettingsRow
+                key={opt}
+                title={t(`settings.theme.${opt}`)}
+                meta={t(`settings.theme.${opt}.desc`)}
+                selected={themePreference === opt}
+                onPress={() => {
+                  haptics.select();
+                  setThemePreference(opt);
+                  safeBack();
+                }}
+              />
+            ))}
+          </SettingsGroup>
+        </FadeInUpView>
+        <FadeInUpView index={1}>
+          <SettingsNote>{t('settings.theme.note')}</SettingsNote>
+        </FadeInUpView>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.paper,
-    },
-    content: {
-      paddingHorizontal: spacing.md,
-      paddingBottom: spacing.xl,
-    },
-    note: {
-      ...textStyles.caption,
-      fontSize: 14,
-      lineHeight: 19,
-      color: colors.textSecondary,
-      marginTop: spacing.xs,
-      marginBottom: -spacing.sm,
-    },
-  });
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { paddingHorizontal: spacing.screen, paddingBottom: spacing.xl },
+  list: { marginTop: spacing.md },
+});

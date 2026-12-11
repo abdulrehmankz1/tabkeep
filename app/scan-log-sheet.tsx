@@ -65,7 +65,7 @@ export default function ScanLogSheet() {
       return;
     }
     setDraft({
-      title: 'Log sheet',
+      title: t('logsheets.review.titlePlaceholder'),
       month: new Date().toISOString().slice(0, 7),
       rows: [emptyLogRow()],
       columns: getDefaultLogColumns(),

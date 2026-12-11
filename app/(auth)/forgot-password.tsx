@@ -1,8 +1,7 @@
 import { isValidEmail } from '../../src/lib/validateEmail';
 import { useState } from 'react';
-import { AuthError, AuthField, AuthShell } from '../../src/components/auth/AuthKit';
-import { ScreenHeader } from '../../src/components/ledger/ScreenHeader';
-import { TactileButton } from '../../src/components/ledger/TactileButton';
+import { AuthError, AuthField, AuthShell, authPrimaryButton, useResetOnBlur } from '../../src/components/auth/AuthKit';
+import { ActionButton } from '../../src/components/ui/ActionButton';
 import { haptics } from '../../src/lib/haptics';
 import { useAppFlowStore } from '../../src/store/useAppFlowStore';
 import { useDialogStore } from '../../src/store/useDialogStore';
@@ -15,6 +14,12 @@ export default function ForgotPassword() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const sendPasswordResetEmail = useAppFlowStore((s) => s.sendPasswordResetEmail);
+
+  const formKey = useResetOnBlur(() => {
+    setEmail('');
+    setError(null);
+    setSubmitting(false);
+  });
 
   async function handleSendResetLink() {
     if (submitting || !email.trim()) return;
@@ -43,10 +48,10 @@ export default function ForgotPassword() {
     <AuthShell
       title={t('auth.forgot.title')}
       subtitle={t('auth.forgot.subtitle')}
-      showBrand={false}
-      header={<ScreenHeader />}
+      showBack
     >
       <AuthField
+        key={`email-${formKey}`}
         label={t('auth.email')}
         placeholder={t('auth.email.placeholder')}
         value={email}
@@ -62,10 +67,10 @@ export default function ForgotPassword() {
 
       <AuthError message={error} />
 
-      <TactileButton
+      <ActionButton
         label={t('auth.forgot.send')}
-        icon="mail"
         onPress={handleSendResetLink}
+        style={authPrimaryButton}
         disabled={submitting || !email.trim()}
         loading={submitting}
       />

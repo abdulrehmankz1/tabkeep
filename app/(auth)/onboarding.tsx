@@ -1,15 +1,29 @@
 import { Redirect, router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
+import { useReducedMotion } from 'react-native-reanimated';
 import { Icon } from '../../src/components/icons';
-import { DoubleRule } from '../../src/components/ledger/LedgerList';
-import { TactileButton } from '../../src/components/ledger/TactileButton';
-import { Wordmark } from '../../src/components/Wordmark';
+import { ActionButton } from '../../src/components/ui/ActionButton';
+import { authPrimaryButton } from '../../src/components/auth/AuthKit';
+import { BrandTile, Wordmark } from '../../src/components/Wordmark';
+import { EntranceView } from '../../src/components/motion/EntranceView';
+import { motionDuration } from '../../src/components/motion/tokens';
 import { haptics } from '../../src/lib/haptics';
 import { useAppFlowStore } from '../../src/store/useAppFlowStore';
-import { borderWidth, fontFamily, minTouchTarget, radius, spacing, textStyles, ThemeColors, useTheme } from '../../src/theme';
+import {
+  borderWidth,
+  controlHeight,
+  fontSize,
+  maxFontScale,
+  minTouchTarget,
+  radius,
+  spacing,
+  tabularNums,
+  textStyles,
+  ThemeColors,
+  useTheme,
+} from '../../src/theme';
 import { useT } from '../../src/i18n';
 
 const SLIDES = [
@@ -50,35 +64,62 @@ export default function Onboarding() {
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <Wordmark size={32} />
+        <View style={styles.brand}>
+          <BrandTile size={36} />
+          <Wordmark
+            size={textStyles.subtitle.fontSize}
+            maxFontSizeMultiplier={maxFontScale.subtitle}
+          />
+        </View>
         <Pressable onPress={finish} style={styles.skipBtn} accessibilityRole="button">
-          <Text style={styles.skip}>{t('auth.onboarding.skip')}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.skip} maxFontSizeMultiplier={maxFontScale.bodyStrong}>
+            {t('auth.onboarding.skip')}
+          </Text>
         </Pressable>
       </View>
 
-      <Animated.View key={step} style={styles.content} entering={reduceMotion ? undefined : FadeIn.duration(220)}>
-        <View style={styles.plate}>
-          <Text style={styles.serial}>{`${String(step + 1).padStart(2, '0')} / ${String(SLIDES.length).padStart(2, '0')}`}</Text>
-          <View style={styles.iconCircle}>
-            <Icon name={icon} size={44} color={colors.brand} />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <EntranceView
+          key={step}
+          style={styles.content}
+          enabled={!reduceMotion}
+          duration={motionDuration.slow}
+          translateX={25}
+        >
+          <View style={styles.iconTile}>
+            <Icon name={icon} size={30} color={colors.textPrimary} />
           </View>
-          <View style={styles.plateRule}>
-            <DoubleRule tone="margin" />
-          </View>
-        </View>
-        <Text style={styles.title} accessibilityRole="header">
-          {t(title)}
-        </Text>
-        <Text style={styles.body}>{t(body)}</Text>
-      </Animated.View>
+          <Text style={styles.counter} maxFontSizeMultiplier={maxFontScale.label}>
+            {`${step + 1} / ${SLIDES.length}`}
+          </Text>
+          <Text
+            style={styles.title}
+            accessibilityRole="header"
+            maxFontSizeMultiplier={maxFontScale.display}
+          >
+            {t(title)}
+          </Text>
+          <Text style={styles.body} maxFontSizeMultiplier={maxFontScale.bodyLarge}>
+            {t(body)}
+          </Text>
+        </EntranceView>
+      </ScrollView>
 
       <View style={styles.footer}>
-        <View style={styles.dots} accessible accessibilityLabel={`${step + 1} / ${SLIDES.length}`}>
+        <View
+          style={styles.progress}
+          accessible
+          accessibilityLabel={`${step + 1} / ${SLIDES.length}`}
+        >
           {SLIDES.map((_, i) => (
             <View key={i} style={[styles.dot, i === step && styles.dotActive]} />
           ))}
         </View>
-        <TactileButton label={isLast ? t('auth.onboarding.getStarted') : t('common.next')} onPress={handleNext} />
+        <ActionButton
+          label={isLast ? t('auth.onboarding.getStarted') : t('common.next')}
+          onPress={handleNext}
+          style={authPrimaryButton}
+        />
       </View>
     </SafeAreaView>
   );
@@ -88,14 +129,22 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: colors.paper,
+      backgroundColor: colors.bgPrimary,
     },
     header: {
+      minHeight: controlHeight.header,
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
+      gap: spacing.md,
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.sm,
+    },
+    brand: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm + 2,
+      flexShrink: 1,
     },
     skipBtn: {
       minHeight: minTouchTarget,
@@ -104,76 +153,64 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: 'center',
     },
     skip: {
-      color: colors.textSecondary,
-      fontSize: 15,
-      fontFamily: fontFamily.bodySemiBold,
+      ...textStyles.bodyStrong,
+      color: colors.textPrimary,
+      textDecorationLine: 'underline',
     },
-    content: {
-      flex: 1,
-      alignItems: 'center',
+    scroll: {
+      flexGrow: 1,
       justifyContent: 'center',
       paddingHorizontal: spacing.lg,
-      gap: spacing.md,
+      paddingVertical: spacing.xxl,
     },
-    plate: {
-      alignSelf: 'stretch',
-      alignItems: 'center',
-      gap: spacing.md,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.lg,
-      marginBottom: spacing.md,
+    content: {
+      gap: spacing.sm,
+    },
+    iconTile: {
+      width: 64,
+      height: 64,
+      borderRadius: radius.card,
       backgroundColor: colors.surface,
-      borderRadius: radius.lg,
       borderWidth: borderWidth.hairline,
-      borderColor: colors.rule,
-    },
-    serial: {
-      ...textStyles.meta,
-      color: colors.foil,
-      letterSpacing: 1,
-      alignSelf: 'flex-start',
-      marginLeft: spacing.md,
-    },
-    iconCircle: {
-      width: 112,
-      height: 112,
-      borderRadius: radius.full,
-      backgroundColor: colors.brandSoft,
+      borderColor: colors.borderSoft,
       alignItems: 'center',
       justifyContent: 'center',
+      marginBottom: spacing.md,
     },
-    plateRule: {
-      alignSelf: 'stretch',
-      marginHorizontal: spacing.lg,
+    counter: {
+      ...textStyles.label,
+      ...tabularNums,
+      color: colors.textSecondary,
     },
     title: {
-      ...textStyles.screenTitle,
+      ...textStyles.display,
+      fontSize: fontSize.screenTitle + spacing.sm,
+      lineHeight: fontSize.screenTitle + spacing.sm * 2,
       color: colors.textPrimary,
-      textAlign: 'center',
     },
     body: {
-      ...textStyles.body,
+      ...textStyles.bodyLarge,
       color: colors.textSecondary,
-      textAlign: 'center',
     },
     footer: {
       paddingHorizontal: spacing.lg,
       paddingBottom: spacing.lg,
       gap: spacing.lg,
     },
-    dots: {
+    progress: {
       flexDirection: 'row',
+      alignItems: 'center',
       justifyContent: 'center',
-      gap: spacing.xs + 2,
+      gap: spacing.sm,
     },
     dot: {
-      width: 6,
-      height: 6,
-      borderRadius: radius.full,
-      backgroundColor: colors.rule,
+      width: spacing.sm,
+      height: spacing.sm,
+      borderRadius: radius.pill,
+      backgroundColor: colors.border,
     },
     dotActive: {
-      width: 20,
-      backgroundColor: colors.brand,
+      width: spacing.lg,
+      backgroundColor: colors.textPrimary,
     },
   });

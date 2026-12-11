@@ -5,18 +5,19 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { SpaceGrotesk_400Regular } from '@expo-google-fonts/space-grotesk/400Regular';
-import { SpaceGrotesk_500Medium } from '@expo-google-fonts/space-grotesk/500Medium';
-import { SpaceGrotesk_600SemiBold } from '@expo-google-fonts/space-grotesk/600SemiBold';
-import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
+import { NotoNastaliqUrdu_400Regular } from '@expo-google-fonts/noto-nastaliq-urdu/400Regular';
+import { NotoNastaliqUrdu_600SemiBold } from '@expo-google-fonts/noto-nastaliq-urdu/600SemiBold';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
 import * as SplashScreen from 'expo-splash-screen';
 import { useCallback, useEffect, useState } from 'react';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useReducedMotion } from 'react-native-reanimated';
+import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnimatedSplash } from '../src/components/AnimatedSplash';
 import { ConfirmDialog } from '../src/components/ConfirmDialog';
+import { stackAnimation } from '../src/components/motion/tokens';
+import { Snackbar } from '../src/components/ui/Snackbar';
 import { getDatabaseSetupError } from '../src/db';
 import { removeDemoData } from '../src/db/seed';
 import { applyGlobalFont } from '../src/lib/applyGlobalFont';
@@ -59,6 +60,10 @@ export default function RootLayout() {
   const [appFlowReady, setAppFlowReady] = useState(useAppFlowStore.persist.hasHydrated());
   const colors = useTheme();
   const resolvedTheme = useResolvedTheme();
+  const reduceMotion = useReducedMotion();
+  const push = stackAnimation('slide_from_right', reduceMotion);
+  const fade = stackAnimation('fade', reduceMotion);
+  const rise = stackAnimation('slide_from_bottom', reduceMotion);
   const hydrateExpenses = useExpensesStore((s) => s.hydrate);
   const hydratePeople = usePeopleStore((s) => s.hydrate);
   const hydrateLogSheets = useLogSheetsStore((s) => s.hydrate);
@@ -71,10 +76,8 @@ export default function RootLayout() {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
-    SpaceGrotesk_400Regular,
-    SpaceGrotesk_500Medium,
-    SpaceGrotesk_600SemiBold,
-    SpaceGrotesk_700Bold,
+    NotoNastaliqUrdu_400Regular,
+    NotoNastaliqUrdu_600SemiBold,
   });
 
   useEffect(() => {
@@ -131,7 +134,8 @@ ${error.message}`,
     return () => subscription.remove();
   }, []);
 
-  const ready = fontsLoaded && dbReady && settingsReady && appFlowReady && (authReady || authTimedOut);
+  const ready =
+    fontsLoaded && dbReady && settingsReady && appFlowReady && (authReady || authTimedOut);
 
   useEffect(() => {
     if (ready) {
@@ -150,17 +154,24 @@ ${error.message}`,
   }
 
   return (
-    <SafeAreaProvider style={{ flex: 1, backgroundColor: colors.bgPrimary }}>
+    <SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ flex: 1, backgroundColor: colors.bgPrimary }}>
       <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bgPrimary } }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: push,
+          contentStyle: { backgroundColor: colors.bgPrimary },
+        }}
+      >
         <Stack.Protected guard={!isSignedIn || passwordRecovery}>
-          <Stack.Screen name="(auth)" />
+          <Stack.Screen name="(auth)" options={{ animation: fade }} />
         </Stack.Protected>
         <Stack.Protected guard={isSignedIn && !passwordRecovery}>
-          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="(tabs)" options={{ animation: fade }} />
           <Stack.Screen name="history" />
           <Stack.Screen name="report-detail" />
           <Stack.Screen name="expense-list" />
+          <Stack.Screen name="daily-average" />
           <Stack.Screen name="bin" />
           <Stack.Screen name="currency" />
           <Stack.Screen name="theme" />
@@ -173,7 +184,7 @@ ${error.message}`,
           <Stack.Screen name="person/[id]" />
           <Stack.Screen
             name="scan-receipt"
-            options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
+            options={{ presentation: 'fullScreenModal', animation: rise }}
           />
           <Stack.Screen name="receipt-review" />
           <Stack.Screen name="log-sheets" />
@@ -184,17 +195,17 @@ ${error.message}`,
           <Stack.Screen name="log-sheet-merge" />
           <Stack.Screen
             name="scan-log-sheet-batch"
-            options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
+            options={{ presentation: 'fullScreenModal', animation: rise }}
           />
           <Stack.Screen
             name="scan-log-sheet"
-            options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
+            options={{ presentation: 'fullScreenModal', animation: rise }}
           />
           <Stack.Screen
             name="add-expense"
             options={{
               presentation: 'modal',
-              animation: 'slide_from_bottom',
+              animation: rise,
               contentStyle: { backgroundColor: colors.bgPrimary },
             }}
           />
@@ -202,7 +213,7 @@ ${error.message}`,
             name="add-person"
             options={{
               presentation: 'modal',
-              animation: 'slide_from_bottom',
+              animation: rise,
               contentStyle: { backgroundColor: colors.bgPrimary },
             }}
           />
@@ -210,12 +221,13 @@ ${error.message}`,
             name="add-transaction"
             options={{
               presentation: 'modal',
-              animation: 'slide_from_bottom',
+              animation: rise,
               contentStyle: { backgroundColor: colors.bgPrimary },
             }}
           />
         </Stack.Protected>
       </Stack>
+      <Snackbar />
       <ConfirmDialog />
       {!introDone && <AnimatedSplash onDone={finishIntro} />}
     </SafeAreaProvider>

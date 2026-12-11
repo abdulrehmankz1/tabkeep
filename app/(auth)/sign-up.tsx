@@ -1,15 +1,19 @@
-import { MIN_PASSWORD_LENGTH } from '../../src/lib/validateEmail';
-import { isValidEmail } from '../../src/lib/validateEmail';
-import { safeReplace } from '../../src/lib/navGuard';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { AuthError, AuthField, AuthShell } from '../../src/components/auth/AuthKit';
-import { TactileButton } from '../../src/components/ledger/TactileButton';
+import { useState } from 'react';
+import {
+  AuthError,
+  AuthField,
+  AuthFooter,
+  AuthShell,
+  authPrimaryButton,
+  useResetOnBlur,
+} from '../../src/components/auth/AuthKit';
+import { ActionButton } from '../../src/components/ui/ActionButton';
+import { useT } from '../../src/i18n';
 import { haptics } from '../../src/lib/haptics';
+import { safeReplace } from '../../src/lib/navGuard';
+import { isValidEmail, MIN_PASSWORD_LENGTH } from '../../src/lib/validateEmail';
 import { useAppFlowStore } from '../../src/store/useAppFlowStore';
 import { useDialogStore } from '../../src/store/useDialogStore';
-import { fontFamily, minTouchTarget, spacing, ThemeColors, useTheme } from '../../src/theme';
-import { useT } from '../../src/i18n';
 
 export default function SignUp() {
   const t = useT();
@@ -19,8 +23,13 @@ export default function SignUp() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const signUp = useAppFlowStore((s) => s.signUp);
-  const colors = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const formKey = useResetOnBlur(() => {
+    setName('');
+    setEmail('');
+    setPassword('');
+    setError(null);
+    setSubmitting(false);
+  });
 
   async function handleSignUp() {
     if (submitting || !name.trim() || !email.trim() || !password) return;
@@ -34,7 +43,11 @@ export default function SignUp() {
     }
     setSubmitting(true);
     setError(null);
-    const { error: signUpError, needsEmailConfirmation } = await signUp(email.trim(), password, name.trim());
+    const { error: signUpError, needsEmailConfirmation } = await signUp(
+      email.trim(),
+      password,
+      name.trim(),
+    );
     setSubmitting(false);
     if (signUpError) {
       setError(signUpError);
@@ -58,15 +71,15 @@ export default function SignUp() {
       title={t('auth.signUp.title')}
       subtitle={t('auth.signUp.subtitle')}
       footer={
-        <View style={styles.footerRow}>
-          <Text style={styles.footerText}>{t('auth.haveAccount')}</Text>
-          <Pressable style={styles.linkBtn} accessibilityRole="link" onPress={() => safeReplace('/sign-in')}>
-            <Text style={styles.footerLink}>{t('auth.signIn.button')}</Text>
-          </Pressable>
-        </View>
+        <AuthFooter
+          prompt={t('auth.haveAccount')}
+          action={t('auth.signIn.button')}
+          onPress={() => safeReplace('/sign-in')}
+        />
       }
     >
       <AuthField
+        key={`name-${formKey}`}
         label={t('auth.name')}
         value={name}
         onChangeText={(text) => {
@@ -77,9 +90,9 @@ export default function SignUp() {
         autoCapitalize="words"
         autoComplete="name"
         textContentType="name"
-        maxLength={60}
       />
       <AuthField
+        key={`email-${formKey}`}
         label={t('auth.email')}
         placeholder={t('auth.email.placeholder')}
         value={email}
@@ -93,6 +106,7 @@ export default function SignUp() {
         textContentType="emailAddress"
       />
       <AuthField
+        key={`password-${formKey}`}
         label={t('auth.password')}
         placeholder={t('auth.password.placeholder.new')}
         value={password}
@@ -107,33 +121,13 @@ export default function SignUp() {
 
       <AuthError message={error} />
 
-      <TactileButton label={t('common.continue')} onPress={handleSignUp} disabled={disabled} loading={submitting} />
+      <ActionButton
+        label={t('common.continue')}
+        onPress={handleSignUp}
+        style={authPrimaryButton}
+        disabled={disabled}
+        loading={submitting}
+      />
     </AuthShell>
   );
 }
-
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    footerRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: spacing.xs,
-      marginTop: spacing.lg,
-    },
-    linkBtn: {
-      minHeight: minTouchTarget,
-      justifyContent: 'center',
-    },
-    footerText: {
-      color: colors.textSecondary,
-      fontSize: 15,
-      fontFamily: fontFamily.body,
-    },
-    footerLink: {
-      color: colors.brand,
-      fontSize: 15,
-      fontFamily: fontFamily.bodySemiBold,
-    },
-  });

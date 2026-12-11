@@ -19,7 +19,7 @@ import { formatLogDate, formatLogMonth, LogSheet } from '../src/lib/logSheet';
 import { mergeSheets, sheetDateRange, sortSheetsForMerge } from '../src/lib/logSheetMergeSheets';
 import { useDialogStore } from '../src/store/useDialogStore';
 import { useLogSheetsStore } from '../src/store/useLogSheetsStore';
-import { fontFamily, radius, spacing, ThemeColors, useTheme } from '../src/theme';
+import { borderWidth, controlHeight, radius, spacing, ThemeColors, useTheme, textStyles, maxFontScale } from '../src/theme';
 import { t, useT } from '../src/i18n';
 import { safeBack } from '../src/lib/navGuard';
 
@@ -88,7 +88,7 @@ export default function LogSheetMerge() {
     const draft = { ...preview.draft, imageUri: copyPhoto(preview.draft.imageUri) ?? (deleteOriginals ? undefined : preview.draft.imageUri) };
     if (!draft.imageUri) delete draft.imageUri;
     const id = saveSheet(draft, { keepDraft: true });
-    if (deleteOriginals) originals.forEach(deleteSheet);
+    if (deleteOriginals) originals.forEach((sheetId) => deleteSheet(sheetId));
     haptics.success();
     router.replace({ pathname: '/log-sheet/[id]', params: { id } });
     showDialog({
@@ -122,18 +122,17 @@ export default function LogSheetMerge() {
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <Pressable onPress={() => safeBack()} hitSlop={8} accessibilityLabel={t('common.back')}>
+        <Pressable style={styles.headerButton} onPress={() => safeBack()} accessibilityLabel={t('common.back')}>
           <Icon name="chevronleft" size={22} color={colors.textPrimary} />
         </Pressable>
-        <Text style={styles.title}>{t('logsheets.merge.title')}</Text>
-        <View style={{ width: 22 }} />
+        <Text maxFontSizeMultiplier={maxFontScale.title} style={styles.title} accessibilityRole="header">{t('logsheets.merge.title')}</Text>
       </View>
 
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.note}>{t('logsheets.merge.note')}</Text>
 
-          <Text style={styles.sectionTitle}>{t('logsheets.merge.sheets')}</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header">{t('logsheets.merge.sheets')}</Text>
           <View style={styles.group}>
             {sheets.map((sheet, i) => {
               const checked = orderIds.includes(sheet.id);
@@ -148,13 +147,13 @@ export default function LogSheetMerge() {
                   accessibilityLabel={sheet.title}
                 >
                   <View style={[styles.checkbox, checked && styles.checkboxOn]}>
-                    {checked && <Icon name="check" size={14} color={colors.onBrand} />}
+                    {checked && <Icon name="check" size={16} color={colors.bgPrimary} />}
                   </View>
                   <View style={styles.rowBody}>
-                    <Text style={styles.rowTitle} numberOfLines={1}>
+                    <Text style={styles.rowTitle}>
                       {sheet.title}
                     </Text>
-                    <Text style={styles.rowMeta} numberOfLines={1}>
+                    <Text style={styles.rowMeta}>
                       {formatLogMonth(sheet.month)} · {t('logsheets.rows', { count: sheet.rows.length })} ·{' '}
                       {rangeLabel(range.first, range.last)}
                     </Text>
@@ -166,42 +165,40 @@ export default function LogSheetMerge() {
 
           {selected.length >= 2 && (
             <>
-              <Text style={styles.sectionTitle}>{t('logsheets.merge.order')}</Text>
+              <Text style={styles.sectionTitle} accessibilityRole="header">{t('logsheets.merge.order')}</Text>
               <View style={styles.group}>
                 {selected.map((sheet, i) => (
                   <View key={sheet.id} style={[styles.row, i > 0 && styles.rowDivider]}>
                     <View style={styles.position}>
-                      <Text style={styles.positionText}>{i + 1}</Text>
+                      <Text maxFontSizeMultiplier={maxFontScale.label} style={styles.positionText}>{i + 1}</Text>
                     </View>
-                    <Text style={[styles.rowTitle, styles.rowBody]} numberOfLines={1}>
+                    <Text style={[styles.rowTitle, styles.rowBody]}>
                       {sheet.title}
                     </Text>
                     <Pressable
                       onPress={() => move(i, -1)}
                       disabled={i === 0}
-                      hitSlop={4}
                       style={[styles.iconButton, i === 0 && styles.disabled]}
                       accessibilityLabel={t('logsheets.col.moveUp', { name: sheet.title })}
                     >
-                      <Icon name="chevronup" size={16} color={colors.textPrimary} />
+                      <Icon name="chevronup" size={18} color={colors.textPrimary} />
                     </Pressable>
                     <Pressable
                       onPress={() => move(i, 1)}
                       disabled={i === selected.length - 1}
-                      hitSlop={4}
                       style={[styles.iconButton, i === selected.length - 1 && styles.disabled]}
                       accessibilityLabel={t('logsheets.col.moveDown', { name: sheet.title })}
                     >
-                      <Icon name="chevrondown" size={16} color={colors.textPrimary} />
+                      <Icon name="chevrondown" size={18} color={colors.textPrimary} />
                     </Pressable>
                   </View>
                 ))}
               </View>
 
-              <Text style={styles.sectionTitle}>{t('logsheets.merge.merged')}</Text>
+              <Text style={styles.sectionTitle} accessibilityRole="header">{t('logsheets.merge.merged')}</Text>
               <View style={styles.group}>
                 <View style={styles.row}>
-                  <TextInput
+                  <TextInput maxFontSizeMultiplier={maxFontScale.input}
                     value={title ?? defaultTitle}
                     onChangeText={setTitle}
                     placeholder={t('logsheets.merge.titlePlaceholder')}
@@ -231,7 +228,7 @@ export default function LogSheetMerge() {
         </ScrollView>
 
         <View style={styles.footer}>
-          <Text style={styles.preview} numberOfLines={2}>
+          <Text style={styles.preview}>
             {previewLine}
           </Text>
           <Pressable
@@ -240,8 +237,8 @@ export default function LogSheetMerge() {
             disabled={!canMerge}
             accessibilityRole="button"
           >
-            <Icon name="table" size={18} color={colors.onBrand} />
-            <Text style={styles.primaryButtonText}>
+            <Icon name="table" size={18} color={colors.onAccent} />
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.primaryButtonText}>
               {selected.length >= 2 ? t('logsheets.merge.mergeN', { count: selected.length }) : t('logsheets.merge')}
             </Text>
           </Pressable>
@@ -258,77 +255,89 @@ const createStyles = (colors: ThemeColors) =>
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm + 2,
+      paddingHorizontal: spacing.sm,
+      minHeight: controlHeight.header,
+      gap: spacing.xs,
     },
-    title: { color: colors.textPrimary, fontSize: 19, fontFamily: fontFamily.headingSemiBold },
-    content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
-    note: { color: colors.textSecondary, fontSize: 14, lineHeight: 19, fontFamily: fontFamily.body },
+    headerButton: {
+      width: controlHeight.iconButton,
+      height: controlHeight.iconButton,
+      borderRadius: radius.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    title: { ...textStyles.title, flex: 1, color: colors.textPrimary },
+    content: { paddingHorizontal: spacing.screen, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.sm },
+    note: { ...textStyles.caption, color: colors.textSecondary },
     sectionTitle: {
-      color: colors.textSecondary,
-      fontSize: 13,
-      fontFamily: fontFamily.bodySemiBold,
-      textTransform: 'uppercase',
-      letterSpacing: 0.6,
-      marginTop: spacing.sm + 4,
+      ...textStyles.subtitle,
+      color: colors.textPrimary,
+      marginTop: spacing.md,
     },
-    group: { backgroundColor: colors.bgSurface, borderRadius: radius.card, overflow: 'hidden' },
+    group: {
+      backgroundColor: colors.bgSurface,
+      borderRadius: radius.card,
+      paddingHorizontal: spacing.md,
+      overflow: 'hidden',
+    },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm + 4,
-      paddingHorizontal: spacing.sm + 6,
-      paddingVertical: spacing.sm + 4,
-      minHeight: 52,
+      gap: spacing.stackGap,
+      paddingVertical: spacing.stackGap,
+      minHeight: controlHeight.rowWithMeta,
     },
-    rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+    rowDivider: { borderTopWidth: borderWidth.hairline, borderTopColor: colors.borderSoft },
     rowBody: { flex: 1, gap: 2 },
-    rowTitle: { color: colors.textPrimary, fontSize: 16, fontFamily: fontFamily.bodySemiBold },
-    rowMeta: { color: colors.textSecondary, fontSize: 13.5, fontFamily: fontFamily.body, fontVariant: ['tabular-nums'] },
+    rowTitle: { ...textStyles.bodyStrong, color: colors.textPrimary },
+    rowMeta: { ...textStyles.numericSmall, color: colors.textSecondary },
     checkbox: {
-      width: 22,
-      height: 22,
-      borderRadius: 6,
-      borderWidth: 1.5,
-      borderColor: colors.border,
+      width: 24,
+      height: 24,
+      borderRadius: radius.sm,
+      borderWidth: borderWidth.strong,
+      borderColor: colors.textTertiary,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    checkboxOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+    checkboxOn: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
     position: {
-      width: 26,
-      height: 26,
-      borderRadius: radius.full,
-      backgroundColor: colors.bgElevated,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    positionText: { color: colors.textPrimary, fontSize: 13.5, fontFamily: fontFamily.bodySemiBold },
-    iconButton: {
       width: 32,
       height: 32,
-      borderRadius: radius.full,
-      backgroundColor: colors.bgElevated,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurfaceAlt,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    positionText: { ...textStyles.numericSmall, color: colors.textPrimary },
+    iconButton: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurfaceAlt,
       alignItems: 'center',
       justifyContent: 'center',
     },
     disabled: { opacity: 0.4 },
-    input: { color: colors.textPrimary, fontSize: 16, fontFamily: fontFamily.bodyMedium, paddingVertical: 0 },
-    toggleLabel: { color: colors.textPrimary, fontSize: 15.5, fontFamily: fontFamily.bodyMedium },
-    footer: {
+    input: {
+      ...textStyles.input,
+      color: colors.textPrimary,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.border,
+      borderRadius: radius.input,
       paddingHorizontal: spacing.md,
-      paddingTop: spacing.sm,
+      minHeight: controlHeight.input,
+    },
+    toggleLabel: { ...textStyles.bodyMedium, color: colors.textPrimary },
+    footer: {
+      paddingHorizontal: spacing.screen,
+      paddingTop: spacing.stackGap,
       paddingBottom: spacing.sm,
-      gap: spacing.sm,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
+      gap: spacing.sm + 2,
     },
     preview: {
+      ...textStyles.numericSmall,
       color: colors.textSecondary,
-      fontSize: 14,
-      fontFamily: fontFamily.monoMedium,
-      fontVariant: ['tabular-nums'],
       textAlign: 'center',
     },
     primaryButton: {
@@ -336,10 +345,10 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       justifyContent: 'center',
       gap: spacing.sm,
-      backgroundColor: colors.brand,
-      boxShadow: `0 3px 0 ${colors.pressEdge}`,
+      backgroundColor: colors.accent,
       borderRadius: radius.button,
-      paddingVertical: spacing.sm + 7,
+      minHeight: 56,
+      paddingHorizontal: spacing.lg,
     },
-    primaryButtonText: { color: colors.onBrand, fontSize: 16, fontFamily: fontFamily.bodySemiBold },
+    primaryButtonText: { ...textStyles.button, color: colors.onAccent, flexShrink: 1, textAlign: 'center' },
   });

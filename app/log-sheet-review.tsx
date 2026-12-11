@@ -14,10 +14,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../src/components/icons';
 import { LogRowCard } from '../src/components/LogRowCard';
+import { EntranceView } from '../src/components/motion/EntranceView';
 import { LogSheetTable } from '../src/components/LogSheetTable';
 import { ZoomableImage } from '../src/components/ZoomableImage';
 import { haptics } from '../src/lib/haptics';
@@ -35,7 +36,8 @@ import { countFlags } from '../src/lib/logSheetParser';
 import { safePush, safeBack } from '../src/lib/navGuard';
 import { useDialogStore } from '../src/store/useDialogStore';
 import { useLogSheetsStore } from '../src/store/useLogSheetsStore';
-import { fontFamily, radius, spacing, ThemeColors, useTheme } from '../src/theme';
+import { showUndo, useSnackbarStore } from '../src/store/useSnackbarStore';
+import { borderWidth, controlHeight, maxFontScale, minTouchTarget, radius, spacing, textStyles, ThemeColors, useTheme } from '../src/theme';
 import { useT } from '../src/i18n';
 
 type ViewMode = 'cards' | 'table';
@@ -85,18 +87,27 @@ export default function LogSheetReview() {
   const [photoFull, setPhotoFull] = useState(false);
   const [animateCards, setAnimateCards] = useState(false);
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  const reduceMotion = useReducedMotion();
   const lastAppend = useLogSheetsStore((s) => s.lastAppend);
   const listRef = useRef<FlatList<LogRow>>(null);
   const scrollY = useRef(0);
   const focusedInput = useRef<TextInput | null>(null);
   const dirty = useRef(false);
   const allowLeave = useRef(false);
+  const rowUndo = useRef<number | null>(null);
 
   useEffect(() => {
     if (useLogSheetsStore.getState().draft) return;
     if (router.canGoBack()) safeBack();
     else router.replace('/log-sheets');
   }, []);
+
+  useEffect(
+    () => () => {
+      if (rowUndo.current !== null) useSnackbarStore.getState().hide(rowUndo.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => setAnimateCards(true), 400);
@@ -258,7 +269,19 @@ export default function LogSheetReview() {
         destructive: true,
         onConfirm: () => {
           haptics.warning();
-          updateRows((rows) => rows.filter((r) => r.id !== rowId));
+          const rows = useLogSheetsStore.getState().draft?.rows ?? [];
+          const index = rows.findIndex((r) => r.id === rowId);
+          const removed = rows[index];
+          updateRows((list) => list.filter((r) => r.id !== rowId));
+          if (!removed) return;
+          rowUndo.current = showUndo(t('snackbar.rowDeleted'), () =>
+            updateRows((list) => {
+              if (list.some((r) => r.id === removed.id)) return list;
+              const next = [...list];
+              next.splice(Math.min(index, next.length), 0, removed);
+              return next;
+            }),
+          );
         },
       });
     },
@@ -333,7 +356,7 @@ export default function LogSheetReview() {
     if (!current) return;
     const editingExisting = !!current.id && useLogSheetsStore.getState().sheets.some((s) => s.id === current.id);
     allowLeave.current = true;
-    const id = saveSheet({ ...current, title: current.title.trim() || 'Log sheet' });
+    const id = saveSheet({ ...current, title: current.title.trim() || t('logsheets.review.titlePlaceholder') });
     haptics.success();
     if (editingExisting && router.canGoBack()) safeBack();
     else router.replace({ pathname: '/log-sheet/[id]', params: { id } });
@@ -365,7 +388,7 @@ export default function LogSheetReview() {
           >
             <Image source={{ uri: draft.imageUri }} style={styles.photoThumb} />
             <View style={styles.flex}>
-              <Text style={styles.photoTitle}>{t('logsheets.review.photo')}</Text>
+              <Text style={styles.photoTitle} maxFontSizeMultiplier={maxFontScale.bodyStrong}>{t('logsheets.review.photo')}</Text>
               <Text style={styles.photoSub}>
                 {photoOpen ? t('logsheets.review.photoZoom') : t('logsheets.review.photoCompare')}
               </Text>
@@ -375,11 +398,11 @@ export default function LogSheetReview() {
             </View>
           </Pressable>
           {photoOpen && (
-            <Animated.View entering={FadeIn.duration(200)}>
+            <EntranceView enabled={!reduceMotion} duration={200}>
               <Pressable onPress={() => setPhotoFull(true)} accessibilityLabel={t('logsheets.review.photoFull')}>
                 <Image source={{ uri: draft.imageUri }} style={styles.photoLarge} resizeMode="contain" />
               </Pressable>
-            </Animated.View>
+            </EntranceView>
           )}
         </View>
       )}
@@ -393,7 +416,7 @@ export default function LogSheetReview() {
             </View>
           ) : (
             <View style={styles.checkPill}>
-              <Icon name="check" size={13} color={colors.moneyIn} />
+              <Icon name="check" size={14} color={colors.moneyIn} />
               <Text style={styles.checkPillText}>{t('logsheets.review.allChecked')}</Text>
             </View>
           )}
@@ -419,7 +442,7 @@ export default function LogSheetReview() {
                 accessibilityRole="button"
                 accessibilityState={{ selected: view === mode }}
               >
-                <Text style={[styles.segmentText, view === mode && styles.segmentTextActive]}>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.label} style={[styles.segmentText, view === mode && styles.segmentTextActive]}>
                   {mode === 'cards' ? t('logsheets.review.editRows') : t('logsheets.review.tableView')}
                 </Text>
               </Pressable>
@@ -433,9 +456,9 @@ export default function LogSheetReview() {
               accessibilityState={{ checked: !!filterIds }}
             >
               <View style={[styles.checkbox, !!filterIds && styles.checkboxOn]}>
-                {!!filterIds && <Icon name="check" size={11} color={colors.onBrand} />}
+                {!!filterIds && <Icon name="check" size={12} color={colors.bgPrimary} />}
               </View>
-              <Text style={styles.filterText}>{t('logsheets.review.onlyCheck')}</Text>
+              <Text maxFontSizeMultiplier={maxFontScale.label} style={styles.filterText}>{t('logsheets.review.onlyCheck')}</Text>
             </Pressable>
           )}
         </View>
@@ -447,13 +470,13 @@ export default function LogSheetReview() {
     <View style={styles.addButtons}>
       <Pressable style={styles.addRow} onPress={handleAddRow}>
         <Icon name="plus" size={16} color={colors.textPrimary} />
-        <Text style={styles.addRowText} numberOfLines={1}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.addRowText}>
           {t('logsheets.review.addNextDay')}
         </Text>
       </Pressable>
       <Pressable style={styles.scanMore} onPress={handleScanMore} accessibilityRole="button">
-        <Icon name="camera" size={17} color={colors.brand} />
-        <Text style={styles.scanMoreText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+        <Icon name="camera" size={17} color={colors.textPrimary} />
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.scanMoreText}>
           {t('logsheets.review.addFromPhoto')}
         </Text>
       </Pressable>
@@ -474,6 +497,8 @@ export default function LogSheetReview() {
             placeholderTextColor={colors.textSecondary}
             style={styles.titleInput}
             numberOfLines={1}
+            maxLength={60}
+            maxFontSizeMultiplier={maxFontScale.title}
             returnKeyType="done"
             accessibilityLabel={t('logsheets.review.titleLabel')}
           />
@@ -499,13 +524,13 @@ export default function LogSheetReview() {
           <Icon name="columns" size={20} color={colors.textPrimary} />
         </Pressable>
         <Pressable onPress={handleSave} hitSlop={8} style={styles.headerSave} accessibilityLabel={t('logsheets.review.save')}>
-          <Text style={styles.headerSaveText}>{t('common.save')}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.headerSaveText}>{t('common.save')}</Text>
         </Pressable>
       </View>
 
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         {view === 'cards' ? (
-          <Animated.FlatList
+          <FlatList
             ref={listRef}
             data={visibleRows}
             keyExtractor={(r) => r.id}
@@ -525,16 +550,15 @@ export default function LogSheetReview() {
                   onFocusInput={handleFocusInput}
                 />
                 {item.id === highlightId && (
-                  <Animated.View
-                    entering={FadeIn.duration(250)}
-                    exiting={FadeOut.duration(600)}
+                  <EntranceView
+                    enabled={!reduceMotion}
+                    duration={250}
                     pointerEvents="none"
                     style={styles.highlight}
                   />
                 )}
               </View>
             )}
-            itemLayoutAnimation={LinearTransition.duration(220)}
             ListHeaderComponent={listHeader}
             ListEmptyComponent={
               <Text style={styles.empty}>{filterIds ? t('logsheets.review.allFlaggedChecked') : t('logsheets.review.noRows')}</Text>
@@ -543,7 +567,7 @@ export default function LogSheetReview() {
               <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.lg }]}>
                 {!filterIds && addButton}
                 <Pressable style={styles.saveButton} onPress={handleSave}>
-                  <Text style={styles.saveButtonText}>{t('logsheets.review.save')}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.saveButtonText}>{t('logsheets.review.save')}</Text>
                 </Pressable>
               </View>
             }
@@ -563,14 +587,14 @@ export default function LogSheetReview() {
             }
           />
         ) : (
-          <ScrollView contentContainerStyle={[styles.tableContent, { paddingBottom: insets.bottom + spacing.lg }]}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.tableContent, { paddingBottom: insets.bottom + spacing.lg }]}>
             <View style={styles.padded}>{listHeader}</View>
             <Text style={[styles.hint, styles.padded]}>{t('logsheets.review.tapRow')}</Text>
             <LogSheetTable rows={draft.rows} columns={draft.columns} onCellPress={handleTableCell} />
             <View style={[styles.padded, styles.footer]}>
               {addButton}
               <Pressable style={styles.saveButton} onPress={handleSave}>
-                <Text style={styles.saveButtonText}>{t('logsheets.review.save')}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={maxFontScale.button} style={styles.saveButtonText}>{t('logsheets.review.save')}</Text>
               </Pressable>
             </View>
           </ScrollView>
@@ -604,187 +628,194 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.bgPrimary },
     flex: { flex: 1 },
-    padded: { paddingHorizontal: spacing.md },
+    padded: { paddingHorizontal: spacing.screen },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.sm + 4,
-      paddingVertical: spacing.sm,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
+      gap: spacing.xs,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
+      minHeight: controlHeight.header,
       backgroundColor: colors.bgPrimary,
     },
-    headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-    headerCenter: { flex: 1, alignItems: 'center' },
-    titleInput: {
-      alignSelf: 'stretch',
-      textAlign: 'center',
-      color: colors.textPrimary,
-      fontSize: 19,
-      fontFamily: fontFamily.headingSemiBold,
-      paddingVertical: 2,
-    },
-    month: { color: colors.textSecondary, fontSize: 13 },
-    headerSave: {
-      backgroundColor: colors.brand,
-      borderRadius: radius.full,
-      paddingHorizontal: spacing.md,
-      height: 34,
+    headerButton: {
+      width: controlHeight.iconButton,
+      height: controlHeight.iconButton,
+      borderRadius: radius.pill,
+      alignItems: 'center',
       justifyContent: 'center',
     },
-    headerSaveText: { color: colors.onBrand, fontSize: 15, fontFamily: fontFamily.bodySemiBold },
-    listContent: { paddingHorizontal: spacing.md, paddingTop: spacing.sm + 4 },
-    tableContent: { paddingTop: spacing.sm + 4 },
+    headerCenter: { flex: 1, minWidth: 0 },
+    titleInput: {
+      alignSelf: 'stretch',
+      color: colors.textPrimary,
+      ...textStyles.title,
+      paddingVertical: 0,
+      paddingHorizontal: 0,
+    },
+    month: { ...textStyles.meta, color: colors.textSecondary },
+    headerSave: {
+      backgroundColor: colors.textPrimary,
+      borderRadius: radius.button,
+      paddingHorizontal: spacing.md,
+      minHeight: controlHeight.buttonSmall,
+      justifyContent: 'center',
+    },
+    headerSaveText: { ...textStyles.button, color: colors.bgPrimary },
+    listContent: { paddingHorizontal: spacing.screen, paddingTop: spacing.sm },
+    tableContent: { paddingTop: spacing.sm },
     photoCard: {
       backgroundColor: colors.bgSurface,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.rule,
-      marginBottom: spacing.sm + 2,
+      borderRadius: radius.card,
+      padding: spacing.stackGap,
+      marginBottom: spacing.stackGap,
       overflow: 'hidden',
     },
     photoRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm + 4,
-      padding: spacing.sm + 2,
+      gap: spacing.stackGap,
+      minHeight: controlHeight.row,
     },
     photoThumb: {
-      width: 44,
-      height: 44,
-      borderRadius: radius.button,
-      backgroundColor: colors.bgElevated,
+      width: 48,
+      height: 48,
+      borderRadius: radius.sm,
+      backgroundColor: colors.bgSurfaceAlt,
     },
-    photoTitle: { color: colors.textPrimary, fontSize: 15, fontFamily: fontFamily.bodySemiBold },
-    photoSub: { color: colors.textSecondary, fontSize: 13, marginTop: 1 },
+    photoTitle: { ...textStyles.bodyStrong, color: colors.textPrimary },
+    photoSub: { ...textStyles.meta, color: colors.textSecondary, marginTop: 2 },
     chevronUp: { transform: [{ rotate: '180deg' }] },
-    photoLarge: { width: '100%', height: 260, backgroundColor: '#000000' },
+    photoLarge: {
+      width: '100%',
+      height: 260,
+      marginTop: spacing.stackGap,
+      borderRadius: radius.input,
+      backgroundColor: colors.bgSurfaceAlt,
+    },
     banner: {
       backgroundColor: colors.bgSurface,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.rule,
-      padding: spacing.sm + 5,
-      marginBottom: spacing.sm + 4,
-      gap: spacing.sm + 2,
+      borderRadius: radius.card,
+      padding: spacing.md,
+      marginBottom: spacing.md,
+      gap: spacing.stackGap,
     },
-    summaryRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 2 },
+    summaryRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm + 2 },
     checkPill: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      backgroundColor: colors.bgElevated,
-      borderRadius: radius.full,
-      paddingHorizontal: spacing.sm + 2,
-      height: 30,
+      borderRadius: radius.chip,
+      backgroundColor: colors.bgSurfaceAlt,
+      paddingHorizontal: spacing.stackGap,
+      minHeight: 32,
     },
-    checkPillText: { color: colors.textPrimary, fontSize: 16, fontFamily: fontFamily.bodySemiBold },
-    dot: { width: 8, height: 8, borderRadius: 4 },
-    bannerText: { color: colors.textSecondary, fontSize: 14.5, fontFamily: fontFamily.bodyMedium },
+    checkPillText: { ...textStyles.label, color: colors.textPrimary },
+    dot: { width: 8, height: 8, borderRadius: radius.pill },
+    bannerText: { ...textStyles.meta, color: colors.textSecondary },
     legendRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-    swatch: { width: 14, height: 14, borderRadius: 4, borderWidth: 1 },
-    legendText: { color: colors.textSecondary, fontSize: 13, marginRight: spacing.sm },
+    swatch: { width: 14, height: 14, borderRadius: 4, borderWidth: borderWidth.hairline },
+    legendText: { ...textStyles.meta, color: colors.textSecondary, marginRight: spacing.sm },
     controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
     segment: {
       flexDirection: 'row',
-      backgroundColor: colors.bgPrimary,
-      borderRadius: radius.full,
-      padding: 3,
+      padding: spacing.xs,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurfaceAlt,
     },
     segmentItem: {
-      paddingHorizontal: spacing.sm + 4,
-      height: 30,
-      borderRadius: radius.full,
+      minHeight: controlHeight.buttonSmall,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.pill,
       justifyContent: 'center',
     },
     segmentActive: {
-      backgroundColor: colors.bgElevated,
-      borderWidth: 1,
-      borderColor: colors.border,
+      backgroundColor: colors.textPrimary,
     },
-    segmentText: { color: colors.textSecondary, fontSize: 13.5, fontFamily: fontFamily.bodyMedium },
-    segmentTextActive: { color: colors.textPrimary, fontFamily: fontFamily.bodySemiBold },
+    segmentText: { ...textStyles.label, color: colors.textSecondary, flexShrink: 1 },
+    segmentTextActive: { color: colors.bgPrimary },
     filter: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      height: 36,
-      paddingHorizontal: spacing.sm + 2,
-      borderRadius: radius.full,
-      borderWidth: 1,
+      gap: spacing.sm,
+      minHeight: minTouchTarget,
+      paddingHorizontal: spacing.stackGap,
+      borderRadius: radius.chip,
+      borderWidth: borderWidth.hairline,
       borderColor: colors.border,
     },
-    filterActive: { borderColor: colors.warning, backgroundColor: colors.warning + '1F' },
+    filterActive: { borderColor: colors.textPrimary },
     checkbox: {
-      width: 16,
-      height: 16,
-      borderRadius: 4,
-      borderWidth: 1.5,
+      width: 18,
+      height: 18,
+      borderRadius: 5,
+      borderWidth: borderWidth.strong,
       borderColor: colors.textSecondary,
       alignItems: 'center',
       justifyContent: 'center',
     },
     checkboxOn: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-    filterText: { color: colors.textPrimary, fontSize: 13.5, fontFamily: fontFamily.bodyMedium },
-    hint: { color: colors.textSecondary, fontSize: 13.5, marginBottom: spacing.sm },
+    filterText: { ...textStyles.label, color: colors.textPrimary },
+    hint: { ...textStyles.meta, color: colors.textSecondary, marginBottom: spacing.sm },
     empty: {
       color: colors.textSecondary,
-      fontSize: 14.5,
+      ...textStyles.caption,
       textAlign: 'center',
       paddingVertical: spacing.xl,
     },
-    footer: { paddingTop: spacing.xs, gap: spacing.sm + 2 },
-    addButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+    footer: { paddingTop: spacing.xs, gap: spacing.stackGap },
+    addButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
     scanMore: {
-      flex: 1,
+      flexGrow: 1,
+      flexBasis: 140,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: spacing.xs + 2,
-      borderWidth: 1.5,
-      borderColor: colors.brand,
-      backgroundColor: colors.brandSoft,
+      gap: spacing.sm,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.textPrimary,
       borderRadius: radius.button,
-      paddingVertical: spacing.sm + 6,
+      minHeight: controlHeight.button,
+      paddingHorizontal: spacing.md,
     },
-    scanMoreText: { color: colors.brand, fontSize: 15, fontFamily: fontFamily.bodySemiBold },
+    scanMoreText: { ...textStyles.button, color: colors.textPrimary, flexShrink: 1, textAlign: 'center' },
     highlight: {
       ...StyleSheet.absoluteFill,
       bottom: spacing.sm,
       borderRadius: radius.card,
-      borderWidth: 2,
-      borderColor: colors.brand,
-      backgroundColor: colors.brandSoft,
+      borderWidth: borderWidth.underline,
+      borderColor: colors.textPrimary,
     },
     addRow: {
-      flex: 1,
+      flexGrow: 1,
+      flexBasis: 140,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: spacing.xs,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderStyle: 'dashed',
+      gap: spacing.sm,
+      borderWidth: borderWidth.hairline,
+      borderColor: colors.textPrimary,
       borderRadius: radius.button,
-      paddingVertical: spacing.sm + 6,
+      minHeight: controlHeight.button,
+      paddingHorizontal: spacing.md,
     },
-    addRowText: { color: colors.textPrimary, fontSize: 15, fontFamily: fontFamily.bodyMedium },
+    addRowText: { ...textStyles.button, color: colors.textPrimary, flexShrink: 1, textAlign: 'center' },
     saveButton: {
-      backgroundColor: colors.brand,
-      boxShadow: `0 3px 0 ${colors.pressEdge}`,
+      backgroundColor: colors.accent,
       borderRadius: radius.button,
-      paddingVertical: spacing.sm + 7,
+      minHeight: 56,
+      paddingHorizontal: spacing.lg,
       alignItems: 'center',
+      justifyContent: 'center',
     },
-    saveButtonText: { color: colors.onBrand, fontSize: 16, fontFamily: fontFamily.bodySemiBold },
+    saveButtonText: { ...textStyles.button, color: colors.onAccent, textAlign: 'center' },
     photoOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.95)' },
     photoClose: {
       position: 'absolute',
       right: spacing.md,
-      width: 38,
-      height: 38,
-      borderRadius: radius.full,
+      width: controlHeight.iconButton,
+      height: controlHeight.iconButton,
+      borderRadius: radius.pill,
       backgroundColor: 'rgba(255,255,255,0.15)',
       alignItems: 'center',
       justifyContent: 'center',

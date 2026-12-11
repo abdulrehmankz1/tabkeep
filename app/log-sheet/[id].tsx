@@ -11,7 +11,7 @@ import { customNumberTotals, isBuiltInField, isBuiltInHidden, labelFor } from '.
 import { downloadLogSheetCsv, downloadLogSheetExcel, runDownload, shareLogSheetCsv } from '../../src/lib/logSheetExport';
 import { safePush, safeBack } from '../../src/lib/navGuard';
 import { useDialogStore } from '../../src/store/useDialogStore';
-import { useLogSheetsStore } from '../../src/store/useLogSheetsStore';
+import { deleteSheetWithUndo, useLogSheetsStore } from '../../src/store/useLogSheetsStore';
 import { fontFamily, radius, spacing, ThemeColors, useTheme } from '../../src/theme';
 import { useT } from '../../src/i18n';
 
@@ -30,7 +30,6 @@ export default function LogSheetDetail() {
   const insets = useSafeAreaInsets();
   const sheet = useLogSheetsStore((s) => s.sheets.find((x) => x.id === id));
   const setDraft = useLogSheetsStore((s) => s.setDraft);
-  const deleteSheet = useLogSheetsStore((s) => s.deleteSheet);
   const [sharing, setSharing] = useState(false);
   const [downloading, setDownloading] = useState<'csv' | 'xlsx' | null>(null);
   const [showPhoto, setShowPhoto] = useState(false);
@@ -96,7 +95,7 @@ export default function LogSheetDetail() {
       confirmText: t('common.delete'),
       destructive: true,
       onConfirm: () => {
-        deleteSheet(current.id);
+        deleteSheetWithUndo(current.id);
         safeBack();
       },
     });
@@ -139,7 +138,7 @@ export default function LogSheetDetail() {
         <View style={{ width: 22 }} />
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}>
         <View style={styles.stats}>
           {stats.map((s, i) => (
             <View key={s.key} style={[styles.statCard, i < 2 && styles.statCardWide]}>
@@ -156,7 +155,7 @@ export default function LogSheetDetail() {
           {actions.map((a) => (
             <Pressable key={a.label} style={styles.action} onPress={a.onPress}>
               <Icon name={a.icon} size={16} color={a.destructive ? colors.moneyOut : colors.textPrimary} />
-              <Text style={[styles.actionText, a.destructive && styles.actionTextDestructive]}>{a.label}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.actionText, a.destructive && styles.actionTextDestructive]}>{a.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -244,7 +243,7 @@ const createStyles = (colors: ThemeColors) =>
       paddingVertical: spacing.sm,
       paddingHorizontal: spacing.sm + 6,
     },
-    actionText: { color: colors.textPrimary, fontSize: 14.5, fontFamily: fontFamily.bodyMedium },
+    actionText: { color: colors.textPrimary, fontSize: 14.5, fontFamily: fontFamily.bodyMedium, flexShrink: 1 },
     actionTextDestructive: { color: colors.moneyOut },
     sectionLabel: {
       color: colors.textSecondary,
