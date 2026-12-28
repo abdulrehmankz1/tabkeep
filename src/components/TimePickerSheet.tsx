@@ -18,6 +18,7 @@ interface TimePickerSheetProps {
 const ITEM_HEIGHT = 44;
 const VISIBLE_ROWS = 5;
 const PADDING_ROWS = Math.floor(VISIBLE_ROWS / 2);
+const WHEEL_WIDTH = 64;
 
 const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
 const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
@@ -107,7 +108,7 @@ function WheelColumn({
       decelerationRate="fast"
       scrollEventThrottle={16}
       onScroll={handleScroll}
-      style={{ height: ITEM_HEIGHT * VISIBLE_ROWS }}
+      style={styles.wheel}
       contentContainerStyle={{ paddingVertical: ITEM_HEIGHT * PADDING_ROWS }}
       initialScrollIndex={initialIndex}
       getItemLayout={(_, i) => ({ length: ITEM_HEIGHT, offset: ITEM_HEIGHT * i, index: i })}
@@ -188,7 +189,7 @@ export function TimePickerSheet({ visible, date, onSelect, onClose }: TimePicker
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
-    <BottomSheet visible={visible} onClose={onClose}>
+    <BottomSheet dismissKeyboard visible={visible} onClose={onClose}>
       {visible && <TimePickerContent date={date} onSelect={onSelect} onClose={onClose} styles={styles} />}
     </BottomSheet>
   );
@@ -220,12 +221,18 @@ const createStyles = (colors: ThemeColors) =>
       borderRadius: radius.input,
       backgroundColor: colors.bgSurfaceAlt,
     },
+    wheel: {
+      height: ITEM_HEIGHT * VISIBLE_ROWS,
+      width: WHEEL_WIDTH,
+      flexGrow: 0,
+      flexShrink: 0,
+    },
     wheelPress: {
       height: ITEM_HEIGHT,
     },
     wheelItem: {
       height: ITEM_HEIGHT,
-      width: 64,
+      width: WHEEL_WIDTH,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -240,10 +247,10 @@ const createStyles = (colors: ThemeColors) =>
       fontSize: textStyles.numericMedium.fontSize + 4,
       lineHeight: textStyles.numericMedium.lineHeight + 4,
       color: colors.textTertiary,
-      marginHorizontal: 2,
+      marginHorizontal: spacing.sm,
     },
     periodColumn: {
-      marginLeft: spacing.sm,
+      marginLeft: spacing.lg,
     },
     done: {
       marginTop: spacing.sm,

@@ -12,6 +12,8 @@ interface DatePickerSheetProps {
   date: Date;
   onSelect: (date: Date) => void;
   onClose: () => void;
+  future?: boolean;
+  title?: string;
 }
 
 const range = (n: number, from = 0) => Array.from({ length: n }, (_, i) => i + from);
@@ -40,7 +42,14 @@ function toDateString(date: Date) {
   return `${y}-${m}-${d}`;
 }
 
-export function DatePickerSheet({ visible, date, onSelect, onClose }: DatePickerSheetProps) {
+export function DatePickerSheet({
+  visible,
+  date,
+  onSelect,
+  onClose,
+  future = false,
+  title,
+}: DatePickerSheetProps) {
   const language = useLanguage();
   const t = useT();
   const colors = useTheme();
@@ -58,6 +67,12 @@ export function DatePickerSheet({ visible, date, onSelect, onClose }: DatePicker
 
   function handleDayPress(day: DateData) {
     const now = new Date();
+    if (future) {
+      if (day.dateString < toDateString(now)) return;
+      onSelect(new Date(day.year, day.month - 1, day.day, 12, 0));
+      onClose();
+      return;
+    }
     if (day.dateString > toDateString(now)) return;
     const next = new Date(day.year, day.month - 1, day.day, date.getHours(), date.getMinutes());
     onSelect(next.getTime() > now.getTime() ? now : next);
@@ -65,10 +80,10 @@ export function DatePickerSheet({ visible, date, onSelect, onClose }: DatePicker
   }
 
   return (
-    <BottomSheet visible={visible} onClose={onClose}>
+    <BottomSheet dismissKeyboard visible={visible} onClose={onClose}>
       <View style={styles.header}>
         <AppText variant="sheetTitle" accessibilityRole="header" style={styles.title}>
-          {t('expenses.selectDate')}
+          {title ?? t('expenses.selectDate')}
         </AppText>
         <IconButton icon="x" accessibilityLabel={t('expenses.close')} onPress={onClose} />
       </View>
@@ -76,9 +91,11 @@ export function DatePickerSheet({ visible, date, onSelect, onClose }: DatePicker
         key={language}
         current={toDateString(date)}
         initialDate={toDateString(date)}
-        maxDate={today}
+        maxDate={future ? undefined : today}
+        minDate={future ? today : undefined}
         disableAllTouchEventsForDisabledDays
-        disableArrowRight={shownMonth >= today.slice(0, 7)}
+        disableArrowRight={!future && shownMonth >= today.slice(0, 7)}
+        disableArrowLeft={future && shownMonth <= today.slice(0, 7)}
         onMonthChange={(m: DateData) => setShownMonth(m.dateString.slice(0, 7))}
         onDayPress={handleDayPress}
         markedDates={{ [toDateString(date)]: { selected: true } }}

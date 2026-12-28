@@ -37,6 +37,7 @@ export interface BottomSheetProps {
   subtitle?: string;
   children: ReactNode;
   inline?: boolean;
+  dismissKeyboard?: boolean;
   bottomPadding?: number;
   contentStyle?: StyleProp<ViewStyle>;
   testID?: string;
@@ -138,6 +139,7 @@ function SheetBody({
   bottomPadding,
   contentStyle,
   testID,
+  dismissKeyboard,
 }: Omit<BottomSheetProps, 'visible' | 'inline'>) {
   const t = useT();
   const colors = useTheme();
@@ -145,6 +147,9 @@ function SheetBody({
   const drag = useDragToDismiss(onClose);
   const reduceMotion = useSystemReduceMotion();
   const keyboardHeight = useKeyboardHeight();
+  useEffect(() => {
+    if (dismissKeyboard) Keyboard.dismiss();
+  }, [dismissKeyboard]);
   const keyboardOpen = keyboardHeight > 0;
   const { height: windowHeight } = useWindowDimensions();
   const frameMax = keyboardOpen

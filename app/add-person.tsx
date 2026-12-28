@@ -1,12 +1,20 @@
-import { Contact, ContactField } from 'expo-contacts';
+import { Contact, ContactField, requestPermissionsAsync } from 'expo-contacts';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FadeInUpView } from '../src/components/motion/FadeInUpView';
 import { FormField, GUTTER, PillButton, SurfaceCard } from '../src/components/people/kit';
 import { ActionButton, ScreenHeader } from '../src/components/ui';
 import { useT } from '../src/i18n';
+import { firstContactPhone, phoneEditIssue, phoneErrorKey } from '../src/lib/contactPhone';
 import { haptics } from '../src/lib/haptics';
 import { safeBack } from '../src/lib/navGuard';
 import { showSaveError } from '../src/lib/saveError';
@@ -35,6 +43,14 @@ export default function AddPerson() {
   const [saving, setSaving] = useState(false);
   const submittingRef = useRef(false);
   const phoneRef = useRef<TextInput>(null);
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const [phoneAttempt, setPhoneAttempt] = useState(0);
+  const phoneIssue = useMemo(
+    () => phoneEditIssue(phone, existing?.phone),
+    [phone, existing?.phone],
+  );
+  const phoneErrorId = phoneErrorKey(phoneIssue, phoneTouched);
+  const phoneError = phoneErrorId ? t(phoneErrorId) : undefined;
   const canSave = !!name.trim();
 
   useEffect(() => {
@@ -48,22 +64,49 @@ export default function AddPerson() {
     });
   }, [missing, t]);
 
+  function showImportDialog(message: string, openSettings = false) {
+    useDialogStore.getState().show({
+      title: t('people.add.import'),
+      message,
+      confirmText: openSettings ? t('people.add.openSettings') : t('common.ok'),
+      onConfirm: () => {
+        if (openSettings) Linking.openSettings();
+      },
+    });
+  }
+
   async function handleImportFromContacts() {
     try {
+      const permission = await requestPermissionsAsync();
+      if (!permission.granted) {
+        showImportDialog(t('people.add.contactsDenied'), !permission.canAskAgain);
+        return;
+      }
       const picked = await Contact.presentPicker();
       if (!picked) return;
       const details = await picked.getDetails([ContactField.FULL_NAME, ContactField.PHONES]);
       if (details.fullName) setName(details.fullName.slice(0, PERSON_NAME_MAX));
-      if (details.phones && details.phones.length > 0) {
-        setPhone(details.phones[0].number ?? '');
+      const number = firstContactPhone(details.phones);
+      if (number) {
+        setPhone(number);
+      } else {
+        setPhone('');
+        showImportDialog(t('people.add.noPhone'));
       }
     } catch (error) {
       console.error('[contacts] import failed', error);
+      showImportDialog(t('people.add.importFailed'));
     }
   }
 
   async function handleSave() {
     if (!name.trim() || submittingRef.current) return;
+    if (phoneIssue) {
+      setPhoneTouched(true);
+      setPhoneAttempt((n) => n + 1);
+      phoneRef.current?.focus();
+      return;
+    }
     submittingRef.current = true;
     setSaving(true);
     try {
@@ -120,7 +163,13 @@ export default function AddPerson() {
                 kind="phone"
                 label={t('people.add.phone')}
                 value={phone}
-                onChangeText={setPhone}
+                onChangeText={(value) => {
+                  setPhone(value);
+                  if (!value.trim()) setPhoneTouched(false);
+                }}
+                onBlur={() => setPhoneTouched(true)}
+                error={phoneError}
+                errorAttempt={phoneAttempt}
                 placeholder={t('people.add.phonePlaceholder')}
                 returnKeyType="done"
                 onSubmitEditing={handleSave}

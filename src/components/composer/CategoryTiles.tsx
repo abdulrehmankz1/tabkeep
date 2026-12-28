@@ -97,9 +97,13 @@ export function TileGrid({
     <View style={styles.grid}>
       {chunk(children, columns).map((row, r) => (
         <View key={r} style={styles.gridRow}>
-          {row}
+          {row.map((tile, i) => (
+            <View key={tile.key ?? `tile-${i}`} style={styles.cell} testID="tile-cell">
+              {tile}
+            </View>
+          ))}
           {Array.from({ length: columns - row.length }, (_, i) => (
-            <View key={`pad-${i}`} style={styles.pad} />
+            <View key={`pad-${i}`} style={styles.cell} testID="tile-cell" />
           ))}
         </View>
       ))}
@@ -245,7 +249,7 @@ const styles = StyleSheet.create({
   },
   grid: { gap: spacing.sm },
   gridRow: { flexDirection: 'row', alignItems: 'stretch', gap: spacing.sm },
-  pad: { flex: 1 },
+  cell: { flex: 1, minWidth: 0, flexDirection: 'row' },
   tab: {
     minHeight: controlHeight.chip + 4,
     flexDirection: 'row',

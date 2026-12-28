@@ -18,12 +18,14 @@ import {
   SummaryCard,
 } from '../../src/components/ui';
 import { useT } from '../../src/i18n';
+import { expenseAccountId } from '../../src/lib/accountBalance';
 import { dayLabelForIso } from '../../src/lib/dateGroup';
 import { shareExpensePdf } from '../../src/lib/expenseReceiptPdf';
 import { haptics } from '../../src/lib/haptics';
 import { formatAmount } from '../../src/lib/money';
 import { safeBack, safePush } from '../../src/lib/navGuard';
 import { shareImageFile, showShareError } from '../../src/lib/shareFile';
+import { useAccountsStore } from '../../src/store/useAccountsStore';
 import { useCategoryResolver } from '../../src/store/useCategoriesStore';
 import { confirmMoveToBin, useExpensesStore } from '../../src/store/useExpensesStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
@@ -36,6 +38,10 @@ export default function ExpenseDetail() {
   const colors = useTheme();
   const resolveCategory = useCategoryResolver();
   const expense = useExpensesStore((s) => s.expenses.find((e) => e.id === id));
+  const accountName = useAccountsStore((s) => {
+    const accountId = id ? expenseAccountId(id, s.links, s.accounts) : undefined;
+    return s.accounts.find((a) => a.id === accountId)?.name;
+  });
   const { cardRef, mounted, onLayout, capture } = useShareCapture();
   const sharingRef = useRef(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -148,6 +154,13 @@ export default function ExpenseDetail() {
             ]}
           >
             <Row title={t('expenses.detail.category')} value={meta.label} />
+            {!!accountName && (
+              <Row
+                title={t('income.account')}
+                value={accountName}
+                testID="expense-detail-account"
+              />
+            )}
             <Row title={t('expenses.detail.date')} value={dateLabel} />
             <Row title={t('expenses.detail.time')} value={expense.time} />
             <Row title={t('expenses.detail.source')} value={sourceLabel} />

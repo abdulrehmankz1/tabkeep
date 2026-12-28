@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { database } from '../db';
+import { hydrateFinance } from '../store/financeHydration';
 import { useBatchScanStore } from '../store/useBatchScanStore';
 import { useExpensesStore } from '../store/useExpensesStore';
 import { useLogSheetsStore } from '../store/useLogSheetsStore';
@@ -24,6 +25,7 @@ export async function claimLocalData(userId: string, confirmWipe: () => Promise<
       useExpensesStore.getState().hydrate(),
       usePeopleStore.getState().hydrate(),
       useLogSheetsStore.getState().hydrate(),
+      hydrateFinance(),
     ]);
   }
 

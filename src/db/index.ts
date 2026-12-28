@@ -3,7 +3,7 @@ import SQLiteAdapter from '@nozbe/watermelondb/adapters/sqlite';
 
 import migrations from './migrations';
 import schema from './schema';
-import { Expense, LogSheetRecord, Person, Transaction } from './models';
+import { ALL_MODEL_CLASSES } from './models';
 
 let setupError: Error | null = null;
 
@@ -21,5 +21,5 @@ const adapter = new SQLiteAdapter({
 
 export const database = new Database({
   adapter,
-  modelClasses: [Expense, Person, Transaction, LogSheetRecord],
+  modelClasses: ALL_MODEL_CLASSES,
 });

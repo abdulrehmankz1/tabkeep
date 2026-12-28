@@ -10,6 +10,7 @@ import { NotoNastaliqUrdu_600SemiBold } from '@expo-google-fonts/noto-nastaliq-u
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
+import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { useCallback, useEffect, useState } from 'react';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -22,6 +23,13 @@ import { getDatabaseSetupError } from '../src/db';
 import { removeDemoData } from '../src/db/seed';
 import { applyGlobalFont } from '../src/lib/applyGlobalFont';
 import { parseAuthTokensFromUrl } from '../src/lib/authDeepLink';
+import {
+  isMonthlyReportResponse,
+  MONTHLY_REPORT_ROUTE,
+  refreshMonthlyReminder,
+  showNotificationsInForeground,
+} from '../src/lib/monthlyReminder';
+import { hydrateFinance, watchFinanceSync } from '../src/store/financeHydration';
 import { useAppFlowStore } from '../src/store/useAppFlowStore';
 import { useDialogStore } from '../src/store/useDialogStore';
 import { useExpensesStore } from '../src/store/useExpensesStore';
@@ -31,6 +39,7 @@ import { useSettingsStore } from '../src/store/useSettingsStore';
 import { useResolvedTheme, useTheme } from '../src/theme';
 
 SplashScreen.preventAutoHideAsync();
+showNotificationsInForeground();
 
 let routerReady = false;
 let pendingRecoveryRoute = false;
@@ -83,7 +92,7 @@ export default function RootLayout() {
   useEffect(() => {
     removeDemoData()
       .catch(() => {})
-      .then(() => Promise.all([hydrateExpenses(), hydratePeople(), hydrateLogSheets()]))
+      .then(() => Promise.all([hydrateExpenses(), hydratePeople(), hydrateLogSheets(), hydrateFinance()]))
       .catch((error) => console.error('[startup] database hydrate failed', error))
       .finally(() => {
         setDbReady(true);
@@ -102,6 +111,8 @@ ${error.message}`,
         }
       });
   }, [hydrateExpenses, hydratePeople, hydrateLogSheets]);
+
+  useEffect(() => watchFinanceSync(), []);
 
   useEffect(() => {
     const fallback = setTimeout(() => setSettingsReady(true), 3000);
@@ -149,6 +160,19 @@ ${error.message}`,
     }
   }, [ready]);
 
+  const notificationResponse = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    if (!ready || !isSignedIn || passwordRecovery) return;
+    if (!isMonthlyReportResponse(notificationResponse)) return;
+    Notifications.clearLastNotificationResponse();
+    setTimeout(() => router.push(MONTHLY_REPORT_ROUTE), 0);
+  }, [ready, isSignedIn, passwordRecovery, notificationResponse]);
+
+  useEffect(() => {
+    if (!settingsReady) return;
+    refreshMonthlyReminder().catch((error) => console.warn('[reminder] refresh failed', error));
+  }, [settingsReady]);
+
   if (!ready) {
     return null;
   }
@@ -170,6 +194,7 @@ ${error.message}`,
           <Stack.Screen name="(tabs)" options={{ animation: fade }} />
           <Stack.Screen name="history" />
           <Stack.Screen name="report-detail" />
+          <Stack.Screen name="export-report" />
           <Stack.Screen name="expense-list" />
           <Stack.Screen name="daily-average" />
           <Stack.Screen name="bin" />
@@ -181,7 +206,13 @@ ${error.message}`,
           <Stack.Screen name="about" />
           <Stack.Screen name="backup" />
           <Stack.Screen name="expense/[id]" />
+          <Stack.Screen name="income-list" />
+          <Stack.Screen name="income/[id]" />
           <Stack.Screen name="person/[id]" />
+          <Stack.Screen name="goals" />
+          <Stack.Screen name="goal/[id]" />
+          <Stack.Screen name="accounts" />
+          <Stack.Screen name="account/[id]" />
           <Stack.Screen
             name="scan-receipt"
             options={{ presentation: 'fullScreenModal', animation: rise }}
@@ -203,6 +234,38 @@ ${error.message}`,
           />
           <Stack.Screen
             name="add-expense"
+            options={{
+              presentation: 'modal',
+              animation: rise,
+              contentStyle: { backgroundColor: colors.bgPrimary },
+            }}
+          />
+          <Stack.Screen
+            name="add-income"
+            options={{
+              presentation: 'modal',
+              animation: rise,
+              contentStyle: { backgroundColor: colors.bgPrimary },
+            }}
+          />
+          <Stack.Screen
+            name="add-goal"
+            options={{
+              presentation: 'modal',
+              animation: rise,
+              contentStyle: { backgroundColor: colors.bgPrimary },
+            }}
+          />
+          <Stack.Screen
+            name="add-account"
+            options={{
+              presentation: 'modal',
+              animation: rise,
+              contentStyle: { backgroundColor: colors.bgPrimary },
+            }}
+          />
+          <Stack.Screen
+            name="transfer"
             options={{
               presentation: 'modal',
               animation: rise,

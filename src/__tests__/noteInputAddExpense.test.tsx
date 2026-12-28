@@ -67,6 +67,20 @@ jest.mock('../store/useExpensesStore', () => {
   return { useExpensesStore: (sel: (s: typeof state) => unknown) => sel(state) };
 });
 
+jest.mock('../store/useAccountsStore', () => {
+  const state = { accounts: [], links: new Map(), setExpenseAccount: jest.fn() };
+  const useAccountsStore = (sel: (s: typeof state) => unknown) => sel(state);
+  useAccountsStore.getState = () => state;
+  return { useAccountsStore, getDefaultAccountId: () => undefined };
+});
+jest.mock('../store/useIncomeStore', () => {
+  const state = { incomes: [], addIncome: jest.fn(), updateIncome: jest.fn() };
+  const useIncomeStore = (sel: (s: typeof state) => unknown) => sel(state);
+  useIncomeStore.getState = () => state;
+  return { useIncomeStore };
+});
+jest.mock('../components/accounts', () => ({ AccountPickerChip: () => null }));
+
 import AddExpense from '../../app/add-expense';
 import { NOTE_MAX_LENGTH, shouldShowKeypad } from '../lib/noteInput';
 

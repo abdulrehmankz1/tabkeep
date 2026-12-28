@@ -1,7 +1,12 @@
-import { createTable, schemaMigrations, unsafeExecuteSql } from '@nozbe/watermelondb/Schema/migrations';
-import { logSheetsTable, logSheetsV2Columns } from './schema';
+import {
+  createTable,
+  schemaMigrations,
+  unsafeExecuteSql,
+} from '@nozbe/watermelondb/Schema/migrations';
+import { logSheetsTable, logSheetsV2Columns, V4_TABLES } from './schema';
 
-const V2_COLUMNS = '"id", "_changed", "_status", "title", "month", "rows_json", "image_uri", "created_at", "updated_at"';
+const V2_COLUMNS =
+  '"id", "_changed", "_status", "title", "month", "rows_json", "image_uri", "created_at", "updated_at"';
 
 export const rebuildLogSheetsV3Sql = [
   `create table if not exists "log_sheets" (${V2_COLUMNS.replace('"id"', '"id" primary key')});`,
@@ -15,6 +20,12 @@ export const rebuildLogSheetsV3Sql = [
 // Each schema version bump needs a step here so existing installs upgrade in place.
 export default schemaMigrations({
   migrations: [
+    {
+      toVersion: 4,
+      steps: V4_TABLES.map((table) =>
+        createTable({ name: table.name, columns: table.columnArray }),
+      ),
+    },
     {
       toVersion: 3,
       steps: [unsafeExecuteSql(rebuildLogSheetsV3Sql)],

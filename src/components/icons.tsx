@@ -124,6 +124,8 @@ const ICONS = {
   download: io(Io.Download),
   filter: io(Io.Filter),
   wallet: io(Io.Wallet),
+  transfer: io(Io.DataTransferBoth),
+  swap: io(Io.ArrowSeparateVertical),
   refresh: io(Io.Refresh),
   history: io(Io.ClockRotateRight),
   contacts: io(Io.Book),

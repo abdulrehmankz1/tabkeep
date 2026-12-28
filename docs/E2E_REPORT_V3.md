@@ -330,3 +330,46 @@ Checks: `npx tsc --noEmit` clean; eslint clean on `kit.tsx`.
 - Test data added: "R7 smoke" (Rs 77, Transport, today).
 
 End state: theme Light, language English (I switched it from Roman Urdu), font_scale 1.0. The app is on Home.
+
+# Round 8 accounts+income+goals
+
+Device `emulator-5556`. It was not running, so I cold-booted AVD `Pixel_10_Pro_XL_WA` on port 5556; the snapshot boot left adb offline. Metro on 8085 was wedged (bundle request timed out after 60 s), so I killed that node PID and restarted Metro; the bundle built in 11 s. Evidence: `scratchpad/e2e8/*.png`.
+
+## Static checks
+
+- `npx tsc --noEmit`: clean. `npx eslint app src --quiet`: clean. `npx jest --forceExit`: 103 suites / 1731 tests passed, both before and after the fixes.
+
+## Results
+
+1. v3 to v4 upgrade: PASS. logcat shows "Migrating from version 3 to 4... Migration successful". All rows kept: expenses 47, people 10, transactions 35. The new tables were created and one `primary` account was seeded. Home showed the same Spent (Rs 76,987, 44 entries) as before the upgrade. No red screen.
+2. Accounts: PASS. The seeded "Primary" (Default) is shown. Added "Savings" (opening Rs 10,000, by quick pick) and "Daily" (opening 0, name typed with the keyboard open; Save stays visible). The quick-pick list hides names that already exist.
+3. Income: PASS. Salary Rs 50,000 into Primary. The Income list shows the month card, with Entries, Average and Biggest. Home Earned = Rs 50,000.
+4. Expenses with accounts: PASS. Rs 500 Food from Daily through the account chip and its sheet. The chip remembers the last account used, so the next one (Rs 300) also went to Daily; I edited it to Primary and the detail page shows "Account: Primary".
+5. Transfer Primary to Daily, Rs 5,000: PASS. Primary 49,700 to 44,700; Daily -500 to 4,500; Total stays 59,200. Spent and Earned did not change.
+6. Goal "Bike": PASS. Target Rs 1,50,000, target date 15 Jun 2027. Adding Rs 20,000 from Savings showed the hint "More than Savings has (Rs 10,000). You can still save it"; Savings went to -10,000 and the goal to 13%. Withdrawing Rs 5,000 to Primary left 10%. Trying to withdraw Rs 20,000 showed "Only Rs. 15,000 is saved in this goal" and blocked the save (shakeKey is wired).
+7. Mark as bought, with "also record as expense" ON (Transport, Primary): PASS. The goal shows Completed, Spent went up by exactly Rs 15,000 (92,787), the pot went back to Primary, and the final balances are Primary 49,700 / Savings -10,000 / Daily 4,500.
+8. Home: PASS. Spent Rs 92,787 = old total + 500 + 300 + 15,000. Income, transfers and goal deposits did not change it. Earned 50,000. Available 44,200 = sum of the accounts. Net worth 44,200 (no active goals).
+9. Reports: PASS. The "Income vs Spent" card shows 50,000 / 92,787 / net -42,787; Spent and Daily spending look the same as before.
+10. Undo: PASS for income delete, transfer delete and account delete (JazzCash). My first transfer Undo missed because adb took about 7 s and the snackbar had already gone; a fast retry restored it.
+11. Skeletons: PASS. The Accounts, Account detail and Goals skeletons match their layouts.
+12. Dark theme, Roman Urdu and font 1.3 spot checks: PASS. Nothing clipped; the keyboard never covers the focused input.
+13. Sync with server tables missing: PASS. "Synced just now", no error.
+14. logcat `ReactNativeJS:E`: none. Only the known WatermelonDB JSI warning.
+15. People khata unchanged (10 people, 35 transactions). History and expense lists unchanged apart from the 3 new expenses.
+
+## Bugs fixed
+
+- **R8-1 Monthly amount for a goal showed paisas** ("Rs. 18,571.43 a month"). `monthlyNeeded` now rounds up to whole rupees. `src/lib/goalProgress.ts`
+- **R8-2 The Goals header "New goal" pill sat 8 dp from the edge**, outside the 20 gutter. It now has a right margin of `GUTTER - spacing.sm`. Checked on device. `app/goals.tsx`
+- **R8-3 The Roman Urdu "Account add karein" button label was auto-shrunk** to fit on one line. Changed to "Naya account". `src/i18n/locales/ur/accounts.ts`
+- **R8-4 The completed-goal banner read "Bought on Today".** It now says "Bought {date}", the same as the goal card. `src/i18n/locales/en/goals.ts`
+
+## Open
+
+- Fast Refresh did not reach the device, although Metro served the new code; I had to relaunch the app to see edits.
+- Cold start takes about 30 s before Home appears, because the WatermelonDB JSI adapter falls back to async (this was already the case before this round).
+- In the Add account form, the Opening balance row icon stays the cash icon whatever type is chosen.
+- In the account picker sheet, amounts in rows without a checkmark sit further right than in the selected row.
+- Test data added: Savings, Daily, salary Rs 50,000, Food Rs 500 (Daily), Food Rs 300 (Primary), a transfer of Rs 5,000, and the goal "Bike" (completed) with a Transport expense of Rs 15,000.
+
+End state: theme Light, language English, font_scale 1.0. The app is on Home.

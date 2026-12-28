@@ -202,36 +202,6 @@ function buildLayout(
   });
 }
 
-interface Numeric {
-  prefix: string;
-  suffix: string;
-  value: number;
-  decimals: number;
-  grouped: boolean;
-}
-
-function parseNumeric(text: string): Numeric | null {
-  const match = /\d[\d,]*(?:\.\d+)?/.exec(text);
-  if (!match) return null;
-  const raw = match[0];
-  const value = Number(raw.replace(/,/g, ''));
-  if (!Number.isFinite(value)) return null;
-  const dot = raw.indexOf('.');
-  return {
-    prefix: text.slice(0, match.index),
-    suffix: text.slice(match.index + raw.length),
-    value,
-    decimals: dot < 0 ? 0 : raw.length - dot - 1,
-    grouped: raw.includes(','),
-  };
-}
-
-function formatNumeric(numeric: Numeric, value: number) {
-  const [whole, frac] = value.toFixed(numeric.decimals).split('.');
-  const int = numeric.grouped ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : whole;
-  return `${numeric.prefix}${frac ? `${int}.${frac}` : int}${numeric.suffix}`;
-}
-
 function useEased(target: number, enabled: boolean) {
   const [value, setValue] = useState(enabled ? 0 : target);
   const current = useRef(enabled ? 0 : target);
@@ -257,13 +227,6 @@ function useEased(target: number, enabled: boolean) {
   }, [enabled, target]);
 
   return enabled ? value : target;
-}
-
-function useCountText(text: string, enabled: boolean) {
-  const numeric = useMemo(() => parseNumeric(text), [text]);
-  const value = useEased(numeric ? numeric.value : 0, enabled && numeric !== null);
-  if (!enabled || !numeric || value === numeric.value) return text;
-  return formatNumeric(numeric, value);
 }
 
 interface PillProps {
@@ -452,7 +415,6 @@ interface ReadoutProps {
 function Readout({ item, color, fraction, totalText }: ReadoutProps) {
   const colors = useTheme();
   const reduceMotion = useReducedMotion();
-  const amount = useCountText(item.amountText, !reduceMotion);
   const share = useEased(fraction, !reduceMotion);
   const fill = { width: `${Math.max(0, Math.min(1, share)) * 100}%` as const };
 
@@ -471,7 +433,7 @@ function Readout({ item, color, fraction, totalText }: ReadoutProps) {
       </Swap>
       <View style={styles.readoutAmount}>
         <AppText variant="numericLarge" numberOfLines={1} adjustsFontSizeToFit style={styles.amount}>
-          {amount}
+          {item.amountText}
         </AppText>
         <AppText variant="meta" tone="tertiary" numberOfLines={1} style={styles.total}>
           {`/ ${totalText}`}

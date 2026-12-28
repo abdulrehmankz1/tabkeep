@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../src/components/icons';
+import { AccountsSettingsRow } from '../../src/components/accounts/AccountsSettingsRow';
+import { GoalsSettingsRow } from '../../src/components/goals/GoalsSettingsRow';
 import { FadeInUpView } from '../../src/components/motion/FadeInUpView';
 import {
   Monogram,
@@ -15,7 +17,6 @@ import {
 import { dotColorFor, formatLastSynced, useSyncKind } from '../../src/components/SyncStatusPill';
 import { ActionButton, AppText, useTabBarSpace } from '../../src/components/ui';
 import { CURRENCIES } from '../../src/data/currencies';
-import { exportExpensesCsv } from '../../src/lib/csvExport';
 import { haptics } from '../../src/lib/haptics';
 import { LANGUAGE_LABELS, useT } from '../../src/i18n';
 import { safePush } from '../../src/lib/navGuard';
@@ -23,7 +24,6 @@ import { useScrollToTopOnBlur } from '../../src/lib/useScrollToTopOnBlur';
 import { syncNow } from '../../src/lib/sync/syncEngine';
 import { useAppFlowStore } from '../../src/store/useAppFlowStore';
 import { useDialogStore } from '../../src/store/useDialogStore';
-import { useExpensesStore } from '../../src/store/useExpensesStore';
 import { useProfile } from '../../src/store/useProfileStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
 import { useSyncStore } from '../../src/store/useSyncStore';
@@ -39,10 +39,8 @@ export default function Account() {
   const themePreference = useSettingsStore((s) => s.themePreference);
   const language = useSettingsStore((s) => s.language);
   const signOut = useAppFlowStore((s) => s.signOut);
-  const expenses = useExpensesStore((s) => s.expenses);
   const profile = useProfile();
   const currency = CURRENCIES.find((c) => c.code === currencyCode) ?? CURRENCIES[0];
-  const [exporting, setExporting] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const scrollRef = useRef<ScrollView>(null);
   useScrollToTopOnBlur(scrollRef);
@@ -51,25 +49,6 @@ export default function Account() {
     const timer = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(timer);
   }, []);
-
-  async function handleExportCsv() {
-    if (exporting) return;
-    haptics.tap();
-    setExporting(true);
-    try {
-      await exportExpensesCsv(expenses);
-      haptics.success();
-    } catch {
-      useDialogStore.getState().show({
-        title: t('account.exportFailed'),
-        message: t('account.exportFailedMsg'),
-        confirmText: t('common.gotIt'),
-        onConfirm: () => {},
-      });
-    } finally {
-      setExporting(false);
-    }
-  }
 
   function go(route: Parameters<typeof safePush>[0]) {
     return () => {
@@ -149,7 +128,7 @@ export default function Account() {
               <View style={styles.profileMain}>
                 <AppText variant="title">{displayName}</AppText>
                 {profile.email ? (
-                  <AppText variant="caption" tone="secondary" numberOfLines={1} ellipsizeMode="middle">
+                  <AppText variant="caption" tone="secondary" numberOfLines={1} ellipsizeMode="tail">
                     {profile.email}
                   </AppText>
                 ) : null}
@@ -216,6 +195,8 @@ export default function Account() {
 
         <FadeInUpView index={3}>
           <SettingsGroup title={t('account.tools')} inset={TILE_INSET}>
+            <AccountsSettingsRow />
+            <GoalsSettingsRow />
             <SettingsRow
               icon="calculator"
               title={t('account.calculator')}
@@ -229,10 +210,10 @@ export default function Account() {
             <SettingsRow icon="sync" title={t('account.syncBackup')} onPress={go('/backup')} />
             <SettingsRow icon="table" title={t('account.logSheets')} onPress={go('/log-sheets')} />
             <SettingsRow
-              icon="receipt"
-              title={t('account.exportCsv')}
-              value={exporting ? t('account.exporting') : undefined}
-              onPress={handleExportCsv}
+              icon="download"
+              title={t('export.title')}
+              meta={t('export.rowMeta')}
+              onPress={go('/export-report')}
             />
             <SettingsRow icon="trash" title={t('account.bin')} onPress={go('/bin')} />
           </SettingsGroup>

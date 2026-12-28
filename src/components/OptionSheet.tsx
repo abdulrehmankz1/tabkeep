@@ -70,7 +70,7 @@ export interface OptionSheetProps {
 
 export function OptionSheet({ visible, title, subtitle, options, onClose }: OptionSheetProps) {
   return (
-    <BottomSheet visible={visible} title={title} subtitle={subtitle} onClose={onClose}>
+    <BottomSheet dismissKeyboard visible={visible} title={title} subtitle={subtitle} onClose={onClose}>
       <Card style={styles.card}>
         {options.map((o) => (
           <OptionRow key={o.key} option={o} />

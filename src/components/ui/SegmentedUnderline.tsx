@@ -6,7 +6,7 @@ import { maxFontScale, radius, spacing, textStyles, useTheme } from '../../theme
 import { animateTo, settleTo } from '../motion/nativeMotion';
 import { PressableScale } from '../motion/PressableScale';
 import { motionDuration } from '../motion/tokens';
-import { useSelectionProgress } from '../motion/useSelectionProgress';
+import { useSelectionInk } from '../motion/useSelectionProgress';
 
 export interface SegmentOption<K extends string = string> {
   key: K;
@@ -38,16 +38,11 @@ export function segmentOffset(index: number, width: number): number {
 }
 
 function SegmentText({ text, active }: { text: string; active: boolean }) {
-  const colors = useTheme();
-  const reduceMotion = useReducedMotion();
-  const progress = useSelectionProgress(active, motionDuration.base);
-  const { textSecondary, bgPrimary } = colors;
-  const ink = {
-    color: progress.interpolate({ inputRange: [0, 1], outputRange: [textSecondary, bgPrimary] }),
-  };
+  const { textSecondary, bgPrimary } = useTheme();
+  const color = useSelectionInk(active, textSecondary, bgPrimary, motionDuration.base);
   return (
     <Animated.Text
-      style={[styles.label, { color: active ? bgPrimary : textSecondary }, !reduceMotion && ink]}
+      style={[styles.label, { color }]}
       maxFontSizeMultiplier={maxFontScale.bodyStrong}
       numberOfLines={1}
       adjustsFontSizeToFit

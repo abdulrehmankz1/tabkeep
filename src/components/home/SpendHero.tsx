@@ -6,7 +6,6 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { maxFontScale, spacing, textStyles, useTheme } from '../../theme';
 import { useCardSurface } from '../charts';
 import { Icon } from '../icons';
-import { useRevealCount } from '../motion/useRevealCount';
 import { AppText, Card, splitAmount } from '../ui';
 
 export interface SpendHeroProps {
@@ -22,8 +21,7 @@ export function SpendHero({ month, monthTotal, todayTotal, onPress }: SpendHeroP
   const t = useT();
   const colors = useTheme();
   useSettingsStore((s) => s.currencyCode);
-  const shown = useRevealCount(Math.abs(monthTotal));
-  const { symbol, number } = splitAmount(shown);
+  const { symbol, number } = splitAmount(Math.abs(monthTotal));
 
   return (
     <Pressable

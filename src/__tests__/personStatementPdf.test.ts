@@ -48,19 +48,19 @@ describe('buildStatementHtml', () => {
     const html = buildStatementHtml(person(entries), opts);
     const balances = [...html.matchAll(/<td class="num (?:positive|negative|settled)">([^<]*)<\/td>/g)].map((m) => m[1]);
     expect(balances[balances.length - 1]).toBe(fmt(calculateBalance(entries)));
-    expect(html).toContain(`You will receive ${fmt(calculateBalance(entries))}`);
+    expect(html).toContain(`has to pay ${fmt(calculateBalance(entries))}`);
   });
 
   it('shows owe text when negative', () => {
     const html = buildStatementHtml(person([entry('1', 500, 'received', 1)]), opts);
-    expect(html).toContain('You owe R500');
+    expect(html).toContain('will receive R500');
   });
 
   it('shows Settled when balanced', () => {
     const html = buildStatementHtml(person([entry('1', 500, 'received', 1), entry('2', 500, 'gave', 2)]), opts);
     expect(html).toContain('Settled');
-    expect(html).not.toContain('You owe');
-    expect(html).not.toContain('You will receive');
+    expect(html).not.toContain('will receive');
+    expect(html).not.toContain('has to pay');
   });
 
   it('escapes HTML in names and notes', () => {
@@ -68,6 +68,12 @@ describe('buildStatementHtml', () => {
     expect(html).not.toContain('<script>');
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).toContain('&lt;script&gt;x&lt;/script&gt;');
+  });
+
+  it('carries the reminder and owner name, escaped', () => {
+    const html = buildStatementHtml(person([entry('1', 1, 'gave', 1)]), { ...opts, ownerName: 'A<b>', message: 'Pay <now>' });
+    expect(html).toContain('Account with A&lt;b&gt;');
+    expect(html).toContain('Pay &lt;now&gt;');
   });
 
   it('handles empty entries', () => {
@@ -81,7 +87,7 @@ describe('buildStatementHtml', () => {
     const html = buildStatementHtml(person([entry('1', 100, 'gave', 1), deleted]), opts);
     expect(html).not.toContain('gone');
     expect(html).not.toContain('R700');
-    expect(html).toContain('You will receive R100');
+    expect(html).toContain('has to pay R100');
   });
 
   it('sorts oldest to newest', () => {
@@ -105,7 +111,7 @@ describe('statement row cap', () => {
     expect(html).not.toContain('>n0<');
     expect(html).toContain(`n${count - 1}`);
     expect(html).toContain(`Latest ${MAX_STATEMENT_ROWS} of ${count} entries shown`);
-    expect(html).toContain(`You will receive ${fmt(count)}`);
+    expect(html).toContain(`has to pay ${fmt(count)}`);
   });
 });
 

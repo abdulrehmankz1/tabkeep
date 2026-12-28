@@ -13,6 +13,12 @@ interface SettingsState {
   setThemePreference: (theme: ThemePreference) => void;
   language: Language;
   setLanguage: (language: Language) => void;
+  reportPeople: boolean;
+  setReportPeople: (on: boolean) => void;
+  reportIncome: boolean;
+  setReportIncome: (on: boolean) => void;
+  monthlyReminder: boolean | null;
+  setMonthlyReminder: (on: boolean) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -24,6 +30,12 @@ export const useSettingsStore = create<SettingsState>()(
       setThemePreference: (theme) => set({ themePreference: theme }),
       language: 'en',
       setLanguage: (language) => set({ language }),
+      reportPeople: false,
+      setReportPeople: (reportPeople) => set({ reportPeople }),
+      reportIncome: false,
+      setReportIncome: (reportIncome) => set({ reportIncome }),
+      monthlyReminder: null,
+      setMonthlyReminder: (monthlyReminder) => set({ monthlyReminder }),
     }),
     {
       name: 'tabkeep-settings',

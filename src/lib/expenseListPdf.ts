@@ -49,7 +49,7 @@ export function categoryShares(
   return groups.map((g, i) => ({ ...g, percent: percents[i] }));
 }
 
-const STYLES = `
+export const PDF_STYLES = `
 @page { size: A4 portrait; margin: 18mm 16mm 20mm 16mm; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -111,7 +111,7 @@ export function buildExpenseListHtml(
     )
     .join('');
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${STYLES}</style></head><body>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${PDF_STYLES}</style></head><body>
 <div class="header"><div class="brand"><div class="brand-name">TabKeep</div><div class="doc-title">${escapeHtml(opts.title ?? 'Expense statement')}</div></div>
 <div class="meta"><div><strong>${escapeHtml(opts.periodLabel)}</strong></div><div>Generated ${escapeHtml(opts.generatedOn)}</div></div></div>
 <table class="summary"><tr><td><div class="label">Total spent</div><div class="value">${escapeHtml(fmt(total))}</div></td><td><div class="label">Entries</div><div class="value">${live.length}</div></td></tr></table>

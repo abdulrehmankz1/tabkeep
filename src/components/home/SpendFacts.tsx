@@ -16,12 +16,18 @@ export interface SpendFactsProps {
   onOpenAverage: () => void;
 }
 
+export interface FactTile {
+  key: string;
+  label: string;
+  value: string;
+  hint: string;
+  onPress: () => void;
+}
+
 export function SpendFacts({ todayTotal, dailyAverage, onOpenToday, onOpenAverage }: SpendFactsProps) {
   const t = useT();
-  const colors = useTheme();
-  const surface = useCardSurface();
   useSettingsStore((s) => s.currencyCode);
-  const facts = [
+  const facts: FactTile[] = [
     {
       key: 'today',
       label: t('dates.today'),
@@ -38,14 +44,20 @@ export function SpendFacts({ todayTotal, dailyAverage, onOpenToday, onOpenAverag
     },
   ];
 
+  return <FactTiles facts={facts} />;
+}
+
+export function FactTiles({ facts, testID }: { facts: FactTile[]; testID?: string }) {
+  const colors = useTheme();
+  const surface = useCardSurface();
   return (
-    <View style={styles.facts}>
+    <View style={styles.facts} testID={testID}>
       {facts.map((fact) => (
         <View key={fact.key} style={styles.cell}>
           <Card
             divided={false}
             style={[styles.fact, surface]}
-            testID={`spend-fact-${fact.key}`}
+            testID={`${testID ?? 'spend-fact'}-${fact.key}`}
             accessibilityLabel={`${fact.label}, ${fact.value}. ${fact.hint}`}
             onPress={() => {
               haptics.tap();

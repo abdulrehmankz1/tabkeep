@@ -1,18 +1,30 @@
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { database } from '../db';
-import { fetchAllExpensesRaw, prepareReplaceAllExpenses } from '../db/repositories/expenses';
+import {
+  fetchAllAccountsRaw,
+  fetchAllExpenseLinks,
+  fetchAllTransfersRaw,
+  prepareReplaceAllAccounts,
+  prepareReplaceExpenseLinks,
+} from '../db/repositories/accounts';
+import { fetchAllExpensesRawWithIds, prepareReplaceAllExpenses } from '../db/repositories/expenses';
+import { fetchAllGoalsRaw, prepareReplaceAllGoals } from '../db/repositories/goals';
+import { fetchAllIncomesRaw, prepareReplaceAllIncomes } from '../db/repositories/incomes';
 import { fetchAllLogSheetsRaw, prepareReplaceAllLogSheets } from '../db/repositories/logSheets';
 import { fetchAllPeopleRaw, prepareReplaceAllPeople } from '../db/repositories/people';
+import { hydrateFinance } from '../store/financeHydration';
 import { useCategoriesStore } from '../store/useCategoriesStore';
 import { useExpensesStore } from '../store/useExpensesStore';
 import { flushLogSheetWrites, useLogSheetsStore } from '../store/useLogSheetsStore';
+import { useIncomeCategoriesStore } from '../store/useIncomeCategoriesStore';
 import { usePeopleStore } from '../store/usePeopleStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import {
   BACKUP_VERSION,
   BackupPayload,
   customCategoriesForRestore,
+  financeForRestore,
   isValidBackupPayload,
   logSheetsForRestore,
 } from './backupPayload';
@@ -23,19 +35,35 @@ export { BackupPayload, isValidBackupPayload } from './backupPayload';
 export async function createBackupPayload(): Promise<BackupPayload> {
   const settings = useSettingsStore.getState();
   await flushLogSheetWrites();
-  const [expenses, people, logSheets] = await Promise.all([
-    fetchAllExpensesRaw(),
-    fetchAllPeopleRaw(),
-    fetchAllLogSheetsRaw(),
-  ]);
+  const [expenses, people, logSheets, accounts, transfers, expenseAccounts, incomes, goalData] =
+    await Promise.all([
+      fetchAllExpensesRawWithIds(),
+      fetchAllPeopleRaw(),
+      fetchAllLogSheetsRaw(),
+      fetchAllAccountsRaw(),
+      fetchAllTransfersRaw(),
+      fetchAllExpenseLinks(),
+      fetchAllIncomesRaw(),
+      fetchAllGoalsRaw(),
+    ]);
+  const linkByExpense = new Map(expenseAccounts.map((l) => [l.expenseId, l]));
   return {
     version: BACKUP_VERSION,
     createdAt: new Date().toISOString(),
-    expenses,
+    expenses: expenses.map(({ id, ...raw }) => {
+      const link = linkByExpense.get(id);
+      return link ? { ...raw, accountId: link.accountId, accountLinkedAt: link.createdAt } : raw;
+    }),
     people,
     logSheets,
     customCategories: useCategoriesStore.getState().customs,
     categoriesSeeded: true,
+    accounts,
+    transfers,
+    incomes,
+    goals: goalData.goals,
+    goalEntries: goalData.goalEntries,
+    incomeCategories: useIncomeCategoriesStore.getState().customs,
     settings: { currencyCode: settings.currencyCode, themePreference: settings.themePreference },
   };
 }
@@ -73,10 +101,24 @@ export async function importBackup(): Promise<'restored' | 'canceled'> {
   try {
     // One write + one batch so a failure leaves the existing data untouched.
     await database.write(async () => {
+      const expenseOps = await prepareReplaceAllExpenses(data.expenses);
+      const created = data.expenses.length ? expenseOps.slice(-data.expenses.length) : [];
+      const finance = financeForRestore(
+        data,
+        created.map((m) => m.id),
+      );
       const ops = [
-        ...(await prepareReplaceAllExpenses(data.expenses)),
+        ...expenseOps,
         ...(await prepareReplaceAllPeople(data.people)),
         ...(logSheets ? await prepareReplaceAllLogSheets(logSheets) : []),
+        ...(finance
+          ? [
+              ...(await prepareReplaceAllAccounts(finance.accounts, finance.transfers)),
+              ...(await prepareReplaceAllIncomes(finance.incomes)),
+              ...(await prepareReplaceAllGoals(finance.goals, finance.goalEntries)),
+              ...(await prepareReplaceExpenseLinks(finance.expenseAccounts)),
+            ]
+          : []),
       ];
       await database.batch(ops);
     });
@@ -84,12 +126,16 @@ export async function importBackup(): Promise<'restored' | 'canceled'> {
       currencyCode: data.settings.currencyCode,
       themePreference: data.settings.themePreference,
     });
-    if (customCategories) useCategoriesStore.getState().replaceAll(customCategories, data.categoriesSeeded === true);
+    if (customCategories)
+      useCategoriesStore.getState().replaceAll(customCategories, data.categoriesSeeded === true);
+    if (data.incomeCategories)
+      useIncomeCategoriesStore.getState().replaceAll(data.incomeCategories);
   } finally {
     await Promise.allSettled([
       useExpensesStore.getState().hydrate(),
       usePeopleStore.getState().hydrate(),
       useLogSheetsStore.getState().hydrate(),
+      hydrateFinance(),
     ]);
   }
   return 'restored';

@@ -21,8 +21,100 @@ export const logSheetsTable = tableSchema({
   columns: [...logSheetsV2Columns, ...logSheetsV3Columns],
 });
 
+export const accountsTable = tableSchema({
+  name: 'accounts',
+  columns: [
+    { name: 'name', type: 'string' },
+    { name: 'kind', type: 'string' },
+    { name: 'icon', type: 'string' },
+    { name: 'color', type: 'string' },
+    { name: 'opening_balance', type: 'number' },
+    { name: 'balance_start_at', type: 'number' },
+    { name: 'is_default', type: 'boolean' },
+    { name: 'archived', type: 'boolean' },
+    { name: 'sort_order', type: 'number' },
+    { name: 'created_at', type: 'number' },
+    { name: 'deleted_at', type: 'number', isOptional: true },
+  ],
+});
+
+export const incomesTable = tableSchema({
+  name: 'incomes',
+  columns: [
+    { name: 'account_id', type: 'string', isIndexed: true },
+    { name: 'amount', type: 'number' },
+    { name: 'category', type: 'string' },
+    { name: 'note', type: 'string', isOptional: true },
+    { name: 'occurred_at', type: 'number' },
+    { name: 'source', type: 'string' },
+    { name: 'created_at', type: 'number' },
+    { name: 'deleted_at', type: 'number', isOptional: true },
+  ],
+});
+
+export const goalsTable = tableSchema({
+  name: 'goals',
+  columns: [
+    { name: 'name', type: 'string' },
+    { name: 'icon', type: 'string' },
+    { name: 'color', type: 'string' },
+    { name: 'target_amount', type: 'number' },
+    { name: 'target_date', type: 'number', isOptional: true },
+    { name: 'status', type: 'string' },
+    { name: 'completed_at', type: 'number', isOptional: true },
+    { name: 'created_at', type: 'number' },
+    { name: 'deleted_at', type: 'number', isOptional: true },
+  ],
+});
+
+export const goalEntriesTable = tableSchema({
+  name: 'goal_entries',
+  columns: [
+    { name: 'goal_id', type: 'string', isIndexed: true },
+    { name: 'account_id', type: 'string', isIndexed: true },
+    { name: 'kind', type: 'string' },
+    { name: 'amount', type: 'number' },
+    { name: 'expense_id', type: 'string', isOptional: true },
+    { name: 'note', type: 'string', isOptional: true },
+    { name: 'occurred_at', type: 'number' },
+    { name: 'created_at', type: 'number' },
+    { name: 'deleted_at', type: 'number', isOptional: true },
+  ],
+});
+
+export const transfersTable = tableSchema({
+  name: 'transfers',
+  columns: [
+    { name: 'from_account_id', type: 'string', isIndexed: true },
+    { name: 'to_account_id', type: 'string', isIndexed: true },
+    { name: 'amount', type: 'number' },
+    { name: 'note', type: 'string', isOptional: true },
+    { name: 'occurred_at', type: 'number' },
+    { name: 'created_at', type: 'number' },
+    { name: 'deleted_at', type: 'number', isOptional: true },
+  ],
+});
+
+export const expenseAccountsTable = tableSchema({
+  name: 'expense_accounts',
+  columns: [
+    { name: 'expense_id', type: 'string', isIndexed: true },
+    { name: 'account_id', type: 'string', isIndexed: true },
+    { name: 'created_at', type: 'number' },
+  ],
+});
+
+export const V4_TABLES = [
+  accountsTable,
+  incomesTable,
+  goalsTable,
+  goalEntriesTable,
+  transfersTable,
+  expenseAccountsTable,
+];
+
 export default appSchema({
-  version: 3,
+  version: 4,
   tables: [
     tableSchema({
       name: 'expenses',
@@ -58,5 +150,6 @@ export default appSchema({
       ],
     }),
     logSheetsTable,
+    ...V4_TABLES,
   ],
 });

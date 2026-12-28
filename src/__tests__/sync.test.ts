@@ -5,7 +5,7 @@ jest.mock('../db/index', () => {
   const mig = require('../db/migrations').default;
   const m = require('../db/models');
   const adapter = new Loki({ schema: sch, migrations: mig, useWebWorker: false, useIncrementalIndexedDB: false });
-  return { database: new DB({ adapter, modelClasses: [m.Expense, m.Person, m.Transaction, m.LogSheetRecord] }) };
+  return { database: new DB({ adapter, modelClasses: m.ALL_MODEL_CLASSES }) };
 });
 
 let mockLocalAuth = false;
@@ -25,16 +25,28 @@ import { createEntry, createPerson, permanentlyDeletePerson } from '../db/reposi
 import { moveExpenseToBin, permanentlyDeleteExpense } from '../db/repositories/expenses';
 import { __setSyncClientForTests, startSync, stopSync, syncNow } from '../lib/sync/syncEngine';
 import { useSyncStore } from '../store/useSyncStore';
+import {
+  createAccount,
+  createTransfer,
+  ensureDefaultAccount,
+  moveAccountToBin,
+  permanentlyDeleteAccount,
+  setExpenseAccount,
+} from '../db/repositories/accounts';
+import { createIncome } from '../db/repositories/incomes';
+import { isMissingServerObject, isFinanceSyncAvailable } from '../lib/sync/syncRunner';
+import { mapLocalToServer, mapServerToLocal } from '../lib/sync/mapping';
 
 type Row = Record<string, any> & { id: string };
 const TABLES = ['expenses', 'people', 'transactions'] as const;
+const FIN_TABLES = ['accounts', 'incomes', 'goals', 'goal_entries', 'transfers', 'expense_accounts'] as const;
 
 class FakeServer {
-  rows: Record<string, Map<string, Row & { _ins: number; _upd: number; _del: number | null }>> = {
-    expenses: new Map(),
-    people: new Map(),
-    transactions: new Map(),
-  };
+  rows: Record<string, Map<string, Row & { _ins: number; _upd: number; _del: number | null }>> = Object.fromEntries(
+    [...TABLES, ...FIN_TABLES].map((t) => [t, new Map()]),
+  );
+  finance = false;
+  financeError: any = { code: 'PGRST202', message: 'Could not find the function public.pull_finance_changes in the schema cache' };
   clock = 1000;
   rpcCalls: string[] = [];
   pushCalls: any[] = [];
@@ -60,10 +72,13 @@ class FakeServer {
     try {
       if (this.delay) await new Promise((r) => setTimeout(r, this.delay));
       if (this.failWith) return { data: null, error: this.failWith };
-      if (name === 'pull_changes') {
+      const isFinance = name === 'pull_finance_changes' || name === 'push_finance_changes';
+      if (isFinance && !this.finance) return { data: null, error: this.financeError };
+      const tables: readonly string[] = isFinance ? FIN_TABLES : TABLES;
+      if (name === 'pull_changes' || name === 'pull_finance_changes') {
         const cutoff = args.last_pulled_at ?? 0;
         const changes: any = {};
-        for (const t of TABLES) {
+        for (const t of tables) {
           const strip = ({ _ins, _upd, _del, ...r }: any) => ({ ...r, user_id: 'u1' });
           const all = [...this.rows[t].values()];
           changes[t] = {
@@ -75,7 +90,7 @@ class FakeServer {
         return { data: { changes, timestamp: this.tick() }, error: null };
       }
       this.pushCalls.push(args.changes);
-      for (const t of TABLES) {
+      for (const t of tables) {
         const c = args.changes[t];
         for (const r of [...(c?.created ?? []), ...(c?.updated ?? [])]) this.put(t, r);
         for (const id of c?.deleted ?? []) {
@@ -309,5 +324,134 @@ describe('cloud sync', () => {
     await syncNow();
     expect(useSyncStore.getState().status).toBe('idle');
     expect(useSyncStore.getState().lastError).toBeNull();
+  });
+});
+
+describe('finance sync (accounts, income, goals)', () => {
+  async function seedFinance() {
+    await ensureDefaultAccount(1000);
+    const bank = await createAccount({ name: 'Bank', kind: 'bank' });
+    await createIncome({ accountId: 'primary', amount: 5000, category: 'Salary', occurredAt: new Date(2000) });
+    await createTransfer({ fromAccountId: 'primary', toAccountId: bank.id, amount: 100, occurredAt: new Date(3000) });
+    return bank;
+  }
+
+  it('recognises missing-table and missing-function errors', () => {
+    expect(isMissingServerObject({ code: 'PGRST202', message: 'x' })).toBe(true);
+    expect(isMissingServerObject({ code: 'PGRST205', message: 'x' })).toBe(true);
+    expect(isMissingServerObject({ code: '42P01', message: 'relation "public.accounts" does not exist' })).toBe(true);
+    expect(isMissingServerObject({ status: 404, message: 'Not Found' })).toBe(true);
+    expect(isMissingServerObject({ message: 'Could not find the table public.goals in the schema cache' })).toBe(true);
+    expect(isMissingServerObject({ code: '22023', message: 'sync: field amount is required' })).toBe(false);
+    expect(isMissingServerObject(null)).toBe(false);
+  });
+
+  it('maps booleans, integers and fallbacks for the new tables', () => {
+    const out = mapLocalToServer(
+      {
+        accounts: {
+          created: [{ id: 'a', name: '', kind: 'bank', icon: 'building', color: '#8FB3E0', opening_balance: 12.6, balance_start_at: 5, is_default: 1, archived: false, sort_order: null, created_at: 7 }],
+        },
+        expense_accounts: { updated: [{ id: 'e', expense_id: 'e', account_id: 'a', created_at: 3 }] },
+      },
+      { transfers: ['t9'] },
+    );
+    expect(out.accounts.created[0]).toEqual({
+      id: 'a', name: 'Account', kind: 'bank', icon: 'building', color: '#8FB3E0', opening_balance: 13,
+      balance_start_at: 5, is_default: true, archived: false, sort_order: 0, created_at: 7, deleted_at: null,
+    });
+    expect(out.expense_accounts.updated).toHaveLength(1);
+    expect(out.transfers.deleted).toEqual(['t9']);
+    const back = mapServerToLocal({ goals: { created: [{ id: 'g', name: 'G', icon: 'gift', color: '#fff', target_amount: '100', status: null, created_at: 1, user_id: 'u' }] } });
+    expect(back.goals.created![0]).toMatchObject({ id: 'g', target_amount: 100, status: 'active', target_date: null });
+    expect(back.goals.created![0]).not.toHaveProperty('user_id');
+    expect(back.expenses.created).toEqual([]);
+  });
+
+  it('skips the finance tables silently while the server lacks them, without breaking expense sync', async () => {
+    await seedLocal();
+    await seedFinance();
+    startSync();
+    await syncNow();
+    expect(useSyncStore.getState().status).toBe('synced');
+    expect(useSyncStore.getState().pendingChanges).toBe(false);
+    expect(isFinanceSyncAvailable()).toBe(false);
+    expect(server.live('expenses')).toHaveLength(1);
+    expect(server.live('people')).toHaveLength(1);
+    expect(server.live('accounts')).toHaveLength(0);
+    const pendingAccounts = await database.get('accounts').query().fetch();
+    expect(pendingAccounts.every((r: any) => r._raw._status !== 'synced')).toBe(true);
+
+    server.finance = true;
+    await syncNow();
+    expect(isFinanceSyncAvailable()).toBe(true);
+    expect(server.live('accounts').map((r) => r.id).sort()).toContain('primary');
+    expect(server.live('accounts')).toHaveLength(2);
+    expect(server.live('incomes')).toHaveLength(1);
+    expect(server.live('transfers')).toHaveLength(1);
+    expect(server.live('accounts').find((r) => r.id === 'primary')!.is_default).toBe(true);
+    expect(useSyncStore.getState().pendingChanges).toBe(false);
+  });
+
+  it('pulls finance rows from the server and links expenses', async () => {
+    server.finance = true;
+    server.put('accounts', {
+      id: 'srvacc', name: 'JazzCash', kind: 'wallet', icon: 'phone', color: '#C79BDA', opening_balance: 900,
+      balance_start_at: 1, is_default: false, archived: false, sort_order: 2, created_at: 1, deleted_at: null,
+    });
+    server.put('incomes', { id: 'srvinc', account_id: 'srvacc', amount: 4200, category: 'Gift', note: null, occurred_at: 5, source: 'manual', created_at: 5, deleted_at: null });
+    startSync();
+    await syncNow();
+    const acc = (await localRows('accounts')).find((r) => r.id === 'srvacc');
+    expect(acc.name).toBe('JazzCash');
+    expect(acc.isDefault).toBe(false);
+    expect((await localRows('incomes'))[0].amount).toBe(4200);
+  });
+
+  it('keeps finance tombstones until the server accepts them', async () => {
+    await seedLocal();
+    await ensureDefaultAccount(1000);
+    const extra = await createAccount({ name: 'Temp', kind: 'other' });
+    server.finance = true;
+    startSync();
+    await syncNow();
+    expect(server.live('accounts').map((r) => r.id)).toContain(extra.id);
+
+    server.finance = false;
+    await moveAccountToBin(extra.id);
+    await permanentlyDeleteAccount(extra.id);
+    await syncNow();
+    expect(useSyncStore.getState().status).toBe('synced');
+    expect(server.live('accounts').map((r) => r.id)).toContain(extra.id);
+
+    server.finance = true;
+    await syncNow();
+    expect(server.live('accounts').map((r) => r.id)).not.toContain(extra.id);
+    expect(server.live('accounts').map((r) => r.id)).toContain('primary');
+  });
+
+  it('a real finance server error is reported instead of being swallowed', async () => {
+    await seedLocal();
+    await ensureDefaultAccount(1000);
+    server.finance = true;
+    const original = server.rpc.bind(server);
+    server.rpc = async (name: string, args: any) =>
+      name === 'push_finance_changes' ? { data: null, error: { code: '22023', message: 'sync: field kind is required' } } : original(name, args);
+    startSync();
+    await syncNow();
+    expect(useSyncStore.getState().status).toBe('error');
+    const e = await createAccount({ name: 'Later', kind: 'cash' });
+    expect(e.id).toBeTruthy();
+  });
+
+  it('expense links sync with a deterministic id', async () => {
+    server.finance = true;
+    await seedLocal();
+    await ensureDefaultAccount(1000);
+    const exp = (await localRows('expenses'))[0];
+    await setExpenseAccount(exp.id, 'primary', 5);
+    startSync();
+    await syncNow();
+    expect(server.live('expense_accounts')).toEqual([expect.objectContaining({ id: exp.id, expense_id: exp.id, account_id: 'primary' })]);
   });
 });

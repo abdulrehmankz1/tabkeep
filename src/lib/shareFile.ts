@@ -1,4 +1,4 @@
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { t } from '../i18n';
@@ -27,19 +27,44 @@ function copyToCache(uri: string, fileName: string): string {
   }
 }
 
-async function shareFile(uri: string, mimeType: string, UTI: string, dialogTitle: string): Promise<void> {
+export async function shareFile(uri: string, mimeType: string, UTI: string, dialogTitle: string): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) throw new ShareUnavailableError();
   await Sharing.shareAsync(uri, { mimeType, dialogTitle, UTI });
 }
 
-export async function sharePdfFromHtml(html: string, baseName: string, dialogTitle: string): Promise<void> {
+export async function createPdfFile(html: string, fileName: string): Promise<string> {
   const { uri } = await Print.printToFileAsync({ html });
-  const shareUri = copyToCache(uri, `TabKeep-${safeFileName(baseName)}.pdf`);
+  return copyToCache(uri, fileName);
+}
+
+export async function saveFileToDevice(
+  uri: string,
+  fileName: string,
+  mimeType: string,
+): Promise<'saved' | 'canceled'> {
+  let folder: Directory;
+  try {
+    folder = await Directory.pickDirectoryAsync();
+  } catch (error) {
+    if (error instanceof Error && /cancell?ed/i.test(error.message)) return 'canceled';
+    throw error;
+  }
+  const bytes = await new File(uri).bytes();
+  folder.createFile(fileName, mimeType).write(bytes);
+  return 'saved';
+}
+
+export async function sharePdfFromHtml(html: string, baseName: string, dialogTitle: string): Promise<void> {
+  const shareUri = await createPdfFile(html, `TabKeep-${safeFileName(baseName)}.pdf`);
   await shareFile(shareUri, 'application/pdf', 'com.adobe.pdf', dialogTitle);
 }
 
+export function createImageFile(uri: string, baseName: string): string {
+  return copyToCache(uri, `TabKeep-${safeFileName(baseName)}.png`);
+}
+
 export async function shareImageFile(uri: string, baseName: string, dialogTitle: string): Promise<void> {
-  const shareUri = copyToCache(uri, `TabKeep-${safeFileName(baseName)}.png`);
+  const shareUri = createImageFile(uri, baseName);
   await shareFile(shareUri, 'image/png', 'public.png', dialogTitle);
 }
 

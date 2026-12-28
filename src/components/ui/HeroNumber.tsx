@@ -2,13 +2,11 @@ import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { maxFontScale, textStyles, useTheme } from '../../theme';
 import { splitAmount, Tone } from './format';
-import { useCountUp } from './useCountUp';
 
 export interface HeroNumberProps {
   amount: number;
   tone?: Tone;
   label?: string;
-  animate?: boolean;
   align?: 'left' | 'center';
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
@@ -21,7 +19,6 @@ export function HeroNumber({
   amount,
   tone = 'neutral',
   label,
-  animate = false,
   align = 'left',
   accessibilityLabel,
   style,
@@ -29,9 +26,7 @@ export function HeroNumber({
 }: HeroNumberProps) {
   const colors = useTheme();
   useSettingsStore((s) => s.currencyCode);
-  const shown = useCountUp(Math.abs(amount), animate);
-  const { symbol, number } = splitAmount(shown);
-  const final = splitAmount(Math.abs(amount));
+  const { symbol, number } = splitAmount(Math.abs(amount));
   const fg = tone === 'in' ? colors.moneyIn : tone === 'out' ? colors.moneyOut : colors.textPrimary;
   const center = align === 'center';
 
@@ -56,7 +51,7 @@ export function HeroNumber({
         adjustsFontSizeToFit
         minimumFontScale={0.6}
         maxFontSizeMultiplier={maxFontScale.heroAmount}
-        accessibilityLabel={accessibilityLabel ?? `${final.symbol} ${final.number}`}
+        accessibilityLabel={accessibilityLabel ?? `${symbol} ${number}`}
       >
         <Text
           style={[textStyles.currencyPrefix, styles.prefix, { color: colors.textSecondary }]}

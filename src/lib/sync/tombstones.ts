@@ -1,18 +1,32 @@
 import type { Database } from '@nozbe/watermelondb';
 
-export const SYNCED_TABLES = ['expenses', 'people', 'transactions'] as const;
+export const CORE_TABLES = ['expenses', 'people', 'transactions'] as const;
+export const FINANCE_TABLES = [
+  'accounts',
+  'incomes',
+  'goals',
+  'goal_entries',
+  'transfers',
+  'expense_accounts',
+] as const;
+export const SYNCED_TABLES = [...CORE_TABLES, ...FINANCE_TABLES] as const;
+export type CoreTable = (typeof CORE_TABLES)[number];
+export type FinanceTable = (typeof FINANCE_TABLES)[number];
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
 export type Tombstones = Record<SyncedTable, string[]>;
 
 const KEY = 'tabkeep_sync_tombstones';
 
-const empty = (): Tombstones => ({ expenses: [], people: [], transactions: [] });
+export const emptyTombstones = (): Tombstones =>
+  Object.fromEntries(SYNCED_TABLES.map((t) => [t, [] as string[]])) as unknown as Tombstones;
+const empty = emptyTombstones;
 
 export async function loadTombstones(database: Database): Promise<Tombstones> {
   try {
     const raw = await database.localStorage.get<Tombstones>(KEY);
     const out = empty();
-    for (const t of SYNCED_TABLES) if (Array.isArray(raw?.[t])) out[t] = raw[t].filter((id) => typeof id === 'string');
+    for (const t of SYNCED_TABLES)
+      if (Array.isArray(raw?.[t])) out[t] = raw[t].filter((id) => typeof id === 'string');
     return out;
   } catch {
     return empty();

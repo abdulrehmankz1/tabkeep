@@ -48,7 +48,6 @@ export {
 export type { BottomNavProps, TabBarProps } from './BottomNav';
 export { splitAmount, toneForBalance, signFor } from './format';
 export type { AmountParts, Tone } from './format';
-export { useCountUp } from './useCountUp';
 export { amountPrefix } from './ListRow';
 export type { AmountTone } from './ListRow';
 export { SyncDot, SyncStatusPill, isSyncDotVisible } from '../SyncStatusPill';

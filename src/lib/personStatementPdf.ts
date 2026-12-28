@@ -2,7 +2,7 @@ import { MockPerson, PersonEntry } from '../data/mockPeople';
 import { calculateBalance } from './balance';
 import { formatAmount } from './money';
 import { formatPdfDate } from './pdfDate';
-import { sharePdfFromHtml } from './shareFile';
+import { createPdfFile, safeFileName, shareFile } from './shareFile';
 import { lightColors as C } from '../theme/colors';
 
 export const MAX_STATEMENT_ROWS = 5000;
@@ -10,6 +10,8 @@ export const MAX_STATEMENT_ROWS = 5000;
 export interface StatementOptions {
   generatedOn: string;
   currencyLabelFormatter?: (paisas: number) => string;
+  ownerName?: string;
+  message?: string;
 }
 
 export function escapeHtml(value: string): string {
@@ -69,6 +71,7 @@ table.ledger td { padding: 7px 6px; border-bottom: 1px solid ${C.borderSoft}; ve
 .col-gave, .col-received, .col-balance { width: 18.33%; }
 .empty { text-align: center; color: ${C.textSecondary}; padding: 28px 8px !important; }
 .footer { margin-top: 22px; padding-top: 8px; border-top: 1px solid ${C.borderSoft}; color: ${C.textTertiary}; font-size: 12px; text-align: center; page-break-inside: avoid; }
+.message { border: 1px solid ${C.border}; border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; }
 .notice { margin-top: 10px; color: ${C.textSecondary}; font-size: 12px; }
 `;
 
@@ -111,8 +114,8 @@ export function buildStatementHtml(person: MockPerson, opts: StatementOptions): 
   const hidden = allRows.length - rows.length;
   const net = calculateBalance(entries);
   let netLine: string;
-  if (net > 0) netLine = `You will receive ${fmt(net)}`;
-  else if (net < 0) netLine = `You owe ${fmt(Math.abs(net))}`;
+  if (net > 0) netLine = `${person.name} has to pay ${fmt(net)}`;
+  else if (net < 0) netLine = `${person.name} will receive ${fmt(Math.abs(net))}`;
   else netLine = 'Settled';
 
   const body =
@@ -141,11 +144,13 @@ export function buildStatementHtml(person: MockPerson, opts: StatementOptions): 
 <div class="person">
 <div class="person-name" dir="auto">${name}</div>
 <div class="person-sub">${phone ? `Phone: ${phone}` : 'Phone: &mdash;'}</div>
+${opts.ownerName ? `<div class="person-sub" dir="auto">Account with ${escapeHtml(opts.ownerName)}</div>` : ''}
 </div>
+${opts.message ? `<div class="message" dir="auto">${escapeHtml(opts.message)}</div>` : ''}
 <table class="summary">
 <tr>
-<td><div class="label">Total given</div><div class="value gave">${fmt(totalGave)}</div></td>
-<td><div class="label">Total received</div><div class="value received">${fmt(totalReceived)}</div></td>
+<td><div class="label" dir="auto">Given to ${name}</div><div class="value gave">${fmt(totalGave)}</div></td>
+<td><div class="label" dir="auto">Received from ${name}</div><div class="value received">${fmt(totalReceived)}</div></td>
 <td><div class="label">Net balance</div><div class="value ${balanceClass(net)}">${fmt(net)}</div><div class="balance-line ${balanceClass(net)}">${escapeHtml(netLine)}</div></td>
 </tr>
 </table>
@@ -170,12 +175,25 @@ ${hidden > 0 ? `<div class="notice">Latest ${rows.length} of ${allRows.length} e
 </html>`;
 }
 
-export async function sharePersonStatementPdf(person: MockPerson): Promise<void> {
+type StatementExtras = Pick<StatementOptions, 'ownerName' | 'message'>;
+
+export async function createPersonStatementPdf(
+  person: MockPerson,
+  extras: StatementExtras = {},
+): Promise<string> {
   const generatedOn = new Date().toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
-  const html = buildStatementHtml(person, { generatedOn });
-  await sharePdfFromHtml(html, `${person.name}-statement`, `Statement for ${person.name}`);
+  const html = buildStatementHtml(person, { generatedOn, ...extras });
+  return createPdfFile(html, `TabKeep-${safeFileName(`${person.name}-statement`)}.pdf`);
+}
+
+export async function sharePersonStatementPdf(
+  person: MockPerson,
+  extras: StatementExtras = {},
+): Promise<void> {
+  const uri = await createPersonStatementPdf(person, extras);
+  await shareFile(uri, 'application/pdf', 'com.adobe.pdf', `Statement for ${person.name}`);
 }

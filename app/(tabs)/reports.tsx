@@ -11,10 +11,12 @@ import { SkeletonSwap } from '../../src/components/skeleton/Skeleton';
 import { useScreenStatus } from '../../src/components/skeleton/useScreenStatus';
 import { CategoryBarRow } from '../../src/components/reports/CategoryBarRow';
 import { DailyStrip } from '../../src/components/reports/DailyStrip';
+import { IncomeVsSpentCard } from '../../src/components/reports/IncomeVsSpentCard';
 import { formatPercent, sharePercents } from '../../src/components/reports/format';
 import { ReportSparkline } from '../../src/components/reports/ReportCharts';
 import { SectionHead } from '../../src/components/reports/SectionHead';
 import {
+  ActionButton,
   AmountText,
   AppText,
   Card,
@@ -28,6 +30,8 @@ import {
 import { groupCategoryTotals } from '../../src/lib/categories';
 import { spendTotalsByDate } from '../../src/lib/dailySpend';
 import { haptics } from '../../src/lib/haptics';
+import { monthKeyForOffset } from '../../src/lib/incomeForm';
+import { incomeTotalForMonth } from '../../src/lib/incomeTotals';
 import { daysForAverage, isInMonth, monthName, monthYearLabel } from '../../src/lib/monthFilter';
 import { safePush } from '../../src/lib/navGuard';
 import { spendTrend } from '../../src/lib/trend';
@@ -35,6 +39,7 @@ import { useMockRefresh } from '../../src/lib/useMockRefresh';
 import { useScrollToTopOnBlur } from '../../src/lib/useScrollToTopOnBlur';
 import { useCategoryResolver } from '../../src/store/useCategoriesStore';
 import { useExpensesStore } from '../../src/store/useExpensesStore';
+import { useIncomeStore } from '../../src/store/useIncomeStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
 import { borderWidth, minTouchTarget, radius, spacing, useTheme } from '../../src/theme';
 
@@ -42,6 +47,7 @@ const TREND_MONTHS = 6;
 
 export default function Reports() {
   const allExpenses = useExpensesStore((s) => s.expenses);
+  const incomes = useIncomeStore((s) => s.incomes);
   useSettingsStore((s) => s.currencyCode);
   const t = useT();
   const language = useLanguage();
@@ -91,6 +97,10 @@ export default function Reports() {
     [monthExpenses],
   );
   const totalsByDate = useMemo(() => spendTotalsByDate(expenses), [expenses]);
+  const monthIncome = useMemo(
+    () => incomeTotalForMonth(incomes, monthKeyForOffset(monthOffset)),
+    [incomes, monthOffset],
+  );
 
   const isEmpty = expenses.length === 0;
   const monthLabel = monthYearLabel(monthOffset, language);
@@ -131,18 +141,28 @@ export default function Reports() {
 
   const spentLabel = t('reports.spentIn', { month: monthName(monthOffset, language) });
   const cardBg = { backgroundColor: colors.bgSurface };
+  const cashflow = (
+    <IncomeVsSpentCard
+      income={monthIncome}
+      spent={monthTotal}
+      onPress={() => safePush(`/income-list?month=${monthOffset}`)}
+    />
+  );
 
   const spending =
     monthExpenses.length === 0 ? (
-      <Card divided={false} style={[styles.heroCard, cardBg]}>
-        <AppText variant="meta" tone="secondary" numberOfLines={1}>
-          {spentLabel}
-        </AppText>
-        <HeroNumber amount={0} style={styles.hero} />
-        <AppText variant="caption" tone="secondary" style={styles.caption}>
-          {monthOffset === 0 ? t('reports.noExpensesYet') : t('reports.noExpensesIn', { month: monthLabel })}
-        </AppText>
-      </Card>
+      <>
+        <Card divided={false} style={[styles.heroCard, cardBg]}>
+          <AppText variant="meta" tone="secondary" numberOfLines={1}>
+            {spentLabel}
+          </AppText>
+          <HeroNumber amount={0} style={styles.hero} />
+          <AppText variant="caption" tone="secondary" style={styles.caption}>
+            {monthOffset === 0 ? t('reports.noExpensesYet') : t('reports.noExpensesIn', { month: monthLabel })}
+          </AppText>
+        </Card>
+        {monthIncome > 0 ? cashflow : null}
+      </>
     ) : (
       <>
         <RevealView index={0} enabled={reveal}>
@@ -150,7 +170,7 @@ export default function Reports() {
             <AppText variant="meta" tone="secondary" numberOfLines={1}>
               {spentLabel}
             </AppText>
-            <HeroNumber amount={monthTotal} animate style={styles.hero} />
+            <HeroNumber amount={monthTotal} style={styles.hero} />
             {trend ? (
               <View style={styles.trend}>
                 {hasTrendLine ? <ReportSparkline values={monthlyTotals} /> : null}
@@ -185,6 +205,10 @@ export default function Reports() {
         </RevealView>
 
         <RevealView index={1} enabled={reveal}>
+          {cashflow}
+        </RevealView>
+
+        <RevealView index={2} enabled={reveal}>
           <Card divided={false} style={[styles.chartCard, cardBg]}>
             <DailyStrip
               monthOffset={monthOffset}
@@ -195,7 +219,7 @@ export default function Reports() {
           </Card>
         </RevealView>
 
-        <RevealView index={2} enabled={reveal}>
+        <RevealView index={3} enabled={reveal}>
           <SectionHead
             title={t('reports.spendByCategory')}
             linkLabel={t('reports.fullReport')}
@@ -219,6 +243,16 @@ export default function Reports() {
               />
             ))}
           </Card>
+          <ActionButton
+            variant="secondary"
+            icon="download"
+            label={t('export.monthPdf')}
+            onPress={() => {
+              haptics.tap();
+              safePush(`/export-report?month=${monthOffset}`);
+            }}
+            style={styles.download}
+          />
         </RevealView>
       </>
     );
@@ -251,7 +285,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: spacing.screen, paddingTop: spacing.stackGap, flexGrow: 1 },
   switcher: { borderRadius: radius.pill, borderWidth: borderWidth.strong, minHeight: minTouchTarget },
-  heroCard: { padding: spacing.screen },
+  heroCard: { padding: spacing.md },
   hero: { marginTop: spacing.sm },
   trend: { flexDirection: 'row', alignItems: 'center', gap: spacing.stackGap, marginTop: spacing.stackGap },
   trendText: { flex: 1 },
@@ -267,4 +301,5 @@ const styles = StyleSheet.create({
   statValue: { maxWidth: '100%' },
   chartCard: { padding: spacing.md, marginTop: spacing.stackGap },
   listCard: { overflow: 'hidden' },
+  download: { marginTop: spacing.md },
 });

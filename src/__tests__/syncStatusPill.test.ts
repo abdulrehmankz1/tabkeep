@@ -4,7 +4,7 @@ import { act, create, ReactTestRenderer } from 'react-test-renderer';
 const mockSyncNow = jest.fn(() => Promise.resolve());
 let mockLocalAuth = false;
 
-jest.mock('../lib/sync/syncEngine', () => ({ syncNow: () => mockSyncNow() }), { virtual: true });
+jest.mock('../lib/sync/syncEngine', () => ({ syncNow: () => mockSyncNow() }));
 jest.mock('../lib/supabase', () => ({
   get isLocalAuth() {
     return mockLocalAuth;

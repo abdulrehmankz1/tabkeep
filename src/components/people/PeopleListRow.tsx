@@ -15,6 +15,8 @@ import { balanceWordKey } from '../ui/PersonRow';
 import { RoundAction, RowDivider } from './kit';
 import { badgeKind, ViewingBadge } from './ViewingBadge';
 
+export const PEOPLE_AVATAR = 40;
+
 export interface PeopleListRowProps {
   index: number;
   name: string;
@@ -49,7 +51,7 @@ export function PeopleListRow({
   const showRemind = balance > 0 && !!onRemind;
   const live = badgeKind(liveShare) !== 'none';
   const meta = lastActivity
-    ? t('common.person.lastEntry', { when: lastActivity })
+    ? t('common.person.lastEntry', { when: lastActivity.replace(/ /g, '\u00A0') })
     : t('common.person.noEntries');
   const toneTint =
     tone === 'in' ? colors.moneyIn : tone === 'out' ? colors.moneyOut : colors.textTertiary;
@@ -90,7 +92,7 @@ export function PeopleListRow({
           accessibilityLabel={a11y}
           style={[styles.row, showRemind && styles.rowRemind]}
         >
-          <Avatar name={name} photo={null} size={44} />
+          <Avatar name={name} photo={null} size={PEOPLE_AVATAR} />
           <View style={styles.body}>
             <Text
               style={[
@@ -98,6 +100,7 @@ export function PeopleListRow({
                 { color: settled ? colors.textSecondary : colors.textPrimary },
               ]}
               maxFontSizeMultiplier={maxFontScale.subtitle}
+              numberOfLines={1}
             >
               {name}
             </Text>
@@ -107,7 +110,7 @@ export function PeopleListRow({
               <Text
                 style={[textStyles.meta, { color: colors.textTertiary }]}
                 maxFontSizeMultiplier={maxFontScale.meta}
-                numberOfLines={1}
+                numberOfLines={2}
               >
                 {meta}
               </Text>
@@ -149,7 +152,7 @@ export function PeopleListRow({
 
 const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', alignItems: 'center' },
-  wrapRemind: { paddingRight: spacing.stackGap },
+  wrapRemind: { paddingRight: spacing.md },
   row: {
     flex: 1,
     flexDirection: 'row',

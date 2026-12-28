@@ -121,7 +121,7 @@ describe('logSheetColumns helpers', () => {
 
 describe('schema v3 migration', () => {
   it('rebuilds log_sheets with columns_json from any prior v2 layout', () => {
-    expect(schema.version).toBe(3);
+    expect(schema.version).toBeGreaterThanOrEqual(3);
     expect(logSheetsV3Columns).toEqual([{ name: 'columns_json', type: 'string', isOptional: true }]);
     expect(schema.tables.log_sheets.columns.columns_json).toMatchObject({ type: 'string', isOptional: true });
 
@@ -141,7 +141,7 @@ describe('schema v3 migration', () => {
     const created = (v2.steps[0] as unknown as { schema: { columnArray: { name: string }[] } }).schema.columnArray.map((c) => c.name);
     expect(created).toEqual(logSheetsV2Columns.map((c) => c.name));
     expect(created).not.toContain('columns_json');
-    expect(migrations.maxVersion).toBe(3);
+    expect(migrations.maxVersion).toBeGreaterThanOrEqual(3);
   });
 });
 

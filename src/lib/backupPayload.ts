@@ -1,4 +1,7 @@
+import type { RawAccountRecord, RawExpenseLinkRecord, RawTransferRecord } from '../db/repositories/accounts';
 import type { RawExpenseRecord } from '../db/repositories/expenses';
+import type { RawGoalEntryRecord, RawGoalRecord } from '../db/repositories/goals';
+import type { RawIncomeRecord } from '../db/repositories/incomes';
 import type { RawLogSheetRecord } from '../db/repositories/logSheets';
 import type { RawPersonRecord } from '../db/repositories/people';
 import type { ThemePreference } from '../store/useSettingsStore';
@@ -6,16 +9,24 @@ import { CustomCategory, sanitizeCustomCategories } from './categories';
 import { LOG_FIELDS, LogRow, NumericLogField, newRowId } from './logSheet';
 import { normalizeColumns, normalizeExtra } from './logSheetColumns';
 
-export const BACKUP_VERSION = 2;
+export const BACKUP_VERSION = 3;
+
+export type BackupExpenseRecord = RawExpenseRecord & { accountId?: string; accountLinkedAt?: number };
 
 export interface BackupPayload {
   version: number;
   createdAt: string;
-  expenses: RawExpenseRecord[];
+  expenses: BackupExpenseRecord[];
   people: RawPersonRecord[];
   logSheets?: RawLogSheetRecord[]; // added in v2; v1 backups omit it
   customCategories?: CustomCategory[];
   categoriesSeeded?: boolean;
+  accounts?: RawAccountRecord[];
+  transfers?: RawTransferRecord[];
+  incomes?: RawIncomeRecord[];
+  goals?: RawGoalRecord[];
+  goalEntries?: RawGoalEntryRecord[];
+  incomeCategories?: CustomCategory[];
   settings: { currencyCode: string; themePreference: ThemePreference };
 }
 
@@ -76,6 +87,90 @@ function isValidPerson(v: unknown): boolean {
   );
 }
 
+const isId = (v: unknown) => typeof v === 'string' && v.length > 0;
+const isTime = (v: unknown) => isInt(v) && (v as number) >= 0;
+const isPositive = (v: unknown) => isInt(v) && (v as number) > 0;
+const isOptTime = (v: unknown) => v === undefined || v === null || isTime(v);
+
+function isValidAccount(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    isId(v.id) &&
+    typeof v.name === 'string' &&
+    typeof v.kind === 'string' &&
+    isOptString(v.icon) &&
+    isOptString(v.color) &&
+    isInt(v.openingBalance) &&
+    isTime(v.balanceStartAt) &&
+    typeof v.isDefault === 'boolean' &&
+    typeof v.archived === 'boolean' &&
+    isTime(v.createdAt) &&
+    isOptBinTime(v.deletedAt)
+  );
+}
+
+function isValidTransfer(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    isId(v.id) &&
+    isId(v.fromAccountId) &&
+    isId(v.toAccountId) &&
+    isPositive(v.amount) &&
+    isTime(v.occurredAt) &&
+    isTime(v.createdAt) &&
+    isOptString(v.note) &&
+    isOptBinTime(v.deletedAt)
+  );
+}
+
+function isValidIncome(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    isId(v.id) &&
+    isId(v.accountId) &&
+    isPositive(v.amount) &&
+    typeof v.category === 'string' &&
+    isTime(v.occurredAt) &&
+    isTime(v.createdAt) &&
+    isOptString(v.note) &&
+    isOptBinTime(v.deletedAt)
+  );
+}
+
+function isValidGoal(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    isId(v.id) &&
+    typeof v.name === 'string' &&
+    typeof v.icon === 'string' &&
+    typeof v.color === 'string' &&
+    isPositive(v.targetAmount) &&
+    isOptTime(v.targetDate) &&
+    ['active', 'completed', 'archived'].includes(v.status as string) &&
+    isOptTime(v.completedAt) &&
+    isTime(v.createdAt) &&
+    isOptBinTime(v.deletedAt)
+  );
+}
+
+function isValidGoalEntry(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    isId(v.id) &&
+    isId(v.goalId) &&
+    isId(v.accountId) &&
+    ['deposit', 'withdraw', 'purchase'].includes(v.kind as string) &&
+    isPositive(v.amount) &&
+    isOptString(v.expenseId) &&
+    isTime(v.occurredAt) &&
+    isTime(v.createdAt) &&
+    isOptString(v.note) &&
+    isOptBinTime(v.deletedAt)
+  );
+}
+
+const optionalList = (v: unknown, check: (x: unknown) => boolean) => v === undefined || (Array.isArray(v) && v.every(check));
+
 export function isValidBackupPayload(data: unknown): data is BackupPayload {
   if (!data || typeof data !== 'object') return false;
   const d = data as Record<string, unknown>;
@@ -90,6 +185,12 @@ export function isValidBackupPayload(data: unknown): data is BackupPayload {
     d.people.every(isValidPerson) &&
     (d.logSheets === undefined || (Array.isArray(d.logSheets) && d.logSheets.every(isValidLogSheet))) &&
     (d.customCategories === undefined || Array.isArray(d.customCategories)) &&
+    (d.incomeCategories === undefined || Array.isArray(d.incomeCategories)) &&
+    optionalList(d.accounts, isValidAccount) &&
+    optionalList(d.transfers, isValidTransfer) &&
+    optionalList(d.incomes, isValidIncome) &&
+    optionalList(d.goals, isValidGoal) &&
+    optionalList(d.goalEntries, isValidGoalEntry) &&
     typeof d.settings === 'object' &&
     d.settings !== null &&
     typeof (d.settings as Record<string, unknown>).currencyCode === 'string' &&
@@ -100,6 +201,42 @@ export function isValidBackupPayload(data: unknown): data is BackupPayload {
 export function customCategoriesForRestore(payload: BackupPayload): CustomCategory[] | null {
   if (payload.customCategories === undefined) return null;
   return sanitizeCustomCategories(payload.customCategories);
+}
+
+export interface FinanceRestore {
+  accounts: RawAccountRecord[];
+  transfers: RawTransferRecord[];
+  expenseAccounts: RawExpenseLinkRecord[];
+  incomes: RawIncomeRecord[];
+  goals: RawGoalRecord[];
+  goalEntries: RawGoalEntryRecord[];
+}
+
+export function financeForRestore(
+  payload: BackupPayload,
+  newExpenseIds: readonly (string | undefined)[],
+  fallbackTime: number = Date.now(),
+): FinanceRestore | null {
+  if (payload.accounts === undefined || payload.accounts.length === 0) return null;
+  const accountIds = new Set(payload.accounts.map((a) => a.id));
+  const goalIds = new Set((payload.goals ?? []).map((g) => g.id));
+  const expenseAccounts: RawExpenseLinkRecord[] = [];
+  payload.expenses.forEach((e, i) => {
+    const expenseId = newExpenseIds[i];
+    if (!expenseId || typeof e.accountId !== 'string' || !accountIds.has(e.accountId)) return;
+    const linkedAt = isTime(e.accountLinkedAt) ? (e.accountLinkedAt as number) : fallbackTime;
+    expenseAccounts.push({ expenseId, accountId: e.accountId, createdAt: linkedAt });
+  });
+  return {
+    accounts: payload.accounts.map((a) => ({ ...a, sortOrder: isInt(a.sortOrder) ? a.sortOrder : 0 })),
+    transfers: (payload.transfers ?? []).filter((t) => accountIds.has(t.fromAccountId) && accountIds.has(t.toAccountId)),
+    expenseAccounts,
+    incomes: (payload.incomes ?? []).filter((i) => accountIds.has(i.accountId)),
+    goals: payload.goals ?? [],
+    goalEntries: (payload.goalEntries ?? [])
+      .filter((e) => goalIds.has(e.goalId) && accountIds.has(e.accountId))
+      .map((e) => ({ ...e, expenseId: undefined })),
+  };
 }
 
 const NUMERIC_FIELDS = LOG_FIELDS.filter((f): f is NumericLogField => f !== 'date' && f !== 'remarks');

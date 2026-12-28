@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLanguage, useT } from '../../src/i18n';
 import { LabRibbon } from '../../src/components/charts/lab/LabRibbon';
 import { FadeInUpView } from '../../src/components/motion/FadeInUpView';
+import { ACCOUNTS_ROUTE, FinanceFacts, INCOME_LIST_ROUTE } from '../../src/components/home/FinanceFacts';
 import { Masthead } from '../../src/components/home/Masthead';
 import { groupRecentByDay, spendSummary } from '../../src/components/home/recent';
 import { RecentDays } from '../../src/components/home/RecentDays';
@@ -19,13 +20,16 @@ import { formatPercent, sharePercents } from '../../src/components/reports/forma
 import { AppText, EmptyState, ErrorState, SyncDot, useTabBarSpace } from '../../src/components/ui';
 import { groupCategoryTotals } from '../../src/lib/categories';
 import { DAILY_AVERAGE_ROUTE, dayListRoute } from '../../src/lib/dailySpend';
+import { incomeTotalForMonth } from '../../src/lib/incomeTotals';
 import { formatAmount } from '../../src/lib/money';
 import { daysForAverage, isInMonth, monthName, monthYearLabel } from '../../src/lib/monthFilter';
 import { safePush } from '../../src/lib/navGuard';
 import { useMockRefresh } from '../../src/lib/useMockRefresh';
 import { useScrollToTopOnBlur } from '../../src/lib/useScrollToTopOnBlur';
 import { useCategoryResolver } from '../../src/store/useCategoriesStore';
+import { useTotalAvailable } from '../../src/store/financeSelectors';
 import { useExpensesStore } from '../../src/store/useExpensesStore';
+import { useIncomeStore } from '../../src/store/useIncomeStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
 import { spacing, useTheme } from '../../src/theme';
 
@@ -34,6 +38,8 @@ const CATEGORY_LIMIT = 6;
 
 export default function Home() {
   const allExpenses = useExpensesStore((s) => s.expenses);
+  const incomes = useIncomeStore((s) => s.incomes);
+  const available = useTotalAvailable();
   useSettingsStore((s) => s.currencyCode);
   const t = useT();
   const language = useLanguage();
@@ -82,6 +88,17 @@ export default function Home() {
     });
   }, [monthExpenses, resolveCategory, t]);
 
+  const earned = useMemo(() => incomeTotalForMonth(incomes, monthPrefix), [incomes, monthPrefix]);
+  const hasIncome = useMemo(() => incomes.some((i) => !i.deletedAt), [incomes]);
+  const financeFacts = (
+    <FinanceFacts
+      earned={earned}
+      available={available}
+      onOpenEarned={() => safePush(INCOME_LIST_ROUTE)}
+      onOpenAvailable={() => safePush(ACCOUNTS_ROUTE)}
+    />
+  );
+
   const isEmpty = expenses.length === 0;
   const month = monthName(0, language);
   const daysInMonth = new Date(Number(monthPrefix.slice(0, 4)), Number(monthPrefix.slice(5, 7)), 0).getDate();
@@ -110,7 +127,10 @@ export default function Home() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.textTertiary} />}
       >
         {isEmpty ? (
-          <EmptyState icon="wallet" title={t('home.empty.title')} body={t('home.empty.body')} />
+          <>
+            {hasIncome ? <FadeInUpView index={0}>{financeFacts}</FadeInUpView> : null}
+            <EmptyState icon="wallet" title={t('home.empty.title')} body={t('home.empty.body')} />
+          </>
         ) : (
           <>
             <FadeInUpView index={0}>
@@ -139,7 +159,8 @@ export default function Home() {
                 onOpenAverage={() => safePush(DAILY_AVERAGE_ROUTE)}
               />
             </FadeInUpView>
-            <FadeInUpView index={2}>
+            <FadeInUpView index={2}>{financeFacts}</FadeInUpView>
+            <FadeInUpView index={3}>
               <SectionHead
                 title={t('home.recent')}
                 right={
