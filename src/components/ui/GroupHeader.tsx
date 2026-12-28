@@ -5,6 +5,7 @@ import {
   maxFontScale,
   minTouchTarget,
   spacing,
+  tabularNums,
   textStyles,
   useTheme,
 } from '../../theme';
@@ -15,12 +16,55 @@ export interface GroupHeaderProps {
   actionLabel?: string;
   onAction?: () => void;
   style?: StyleProp<ViewStyle>;
+  variant?: 'section' | 'day';
+  total?: string;
+  accessibilityLabel?: string;
+  testID?: string;
 }
 
-export function GroupHeader({ title, right, actionLabel, onAction, style }: GroupHeaderProps) {
+export function GroupHeader({
+  title,
+  right,
+  actionLabel,
+  onAction,
+  style,
+  variant = 'section',
+  total,
+  accessibilityLabel,
+  testID,
+}: GroupHeaderProps) {
   const colors = useTheme();
+  if (variant === 'day') {
+    return (
+      <View
+        testID={testID}
+        style={[styles.dayRow, style]}
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={accessibilityLabel ?? (total ? `${title}, ${total}` : title)}
+      >
+        <Text
+          style={[styles.dayTitle, { color: colors.textSecondary }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={maxFontScale.label}
+        >
+          {title}
+        </Text>
+        {total ? (
+          <Text
+            style={[styles.dayTotal, { color: colors.textSecondary }]}
+            numberOfLines={1}
+            maxFontSizeMultiplier={maxFontScale.numericSmall}
+          >
+            {total}
+          </Text>
+        ) : null}
+        {right}
+      </View>
+    );
+  }
   return (
-    <View style={[styles.row, style]}>
+    <View testID={testID} style={[styles.row, style]}>
       <Text
         style={[styles.title, { color: colors.textPrimary }]}
         accessibilityRole="header"
@@ -49,7 +93,7 @@ export function GroupHeader({ title, right, actionLabel, onAction, style }: Grou
   );
 }
 
-const styles = StyleSheet.create({
+export const groupHeaderStyles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -67,4 +111,16 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.6 },
   actionText: { ...textStyles.label, textDecorationLine: 'underline' },
+  dayRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.stackGap,
+    paddingHorizontal: spacing.xs,
+    paddingBottom: spacing.sm,
+  },
+  dayTitle: { ...textStyles.label, flex: 1, minWidth: 0 },
+  dayTotal: { ...textStyles.numericSmall, ...tabularNums, flexShrink: 0 },
 });
+
+const styles = groupHeaderStyles;

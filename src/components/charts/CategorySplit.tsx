@@ -4,8 +4,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTimin
 import { haptics } from '../../lib/haptics';
 import { borderWidth, controlHeight, radius, spacing, useTheme } from '../../theme';
 import { RevealView } from '../motion/RevealView';
-import { MAX_STAGGER_ITEMS, motionEasing } from '../motion/tokens';
-import { useRevealPercent } from '../motion/useRevealCount';
+import { motionEasing } from '../motion/tokens';
 import { AppText } from '../ui/AppText';
 import { Card } from '../ui/Card';
 import { useCardSurface, useChartTone } from './surface';
@@ -61,15 +60,6 @@ function RevealBar({ style, children }: { style: StyleProp<ViewStyle>; children:
         <View style={[styles.bar, measured ? { width } : null]}>{children}</View>
       </Animated.View>
     </View>
-  );
-}
-
-function Percent({ text, count }: { text: string; count: boolean }) {
-  const shown = useRevealPercent(text, undefined, count);
-  return (
-    <AppText variant="numericSmall" tone="secondary" style={styles.percent}>
-      {shown}
-    </AppText>
   );
 }
 
@@ -139,7 +129,9 @@ export function CategorySplit({ items, footerLeft, footerRight, header, style, r
                 >
                   {LEADER}
                 </AppText>
-                <Percent text={it.percentText} count={i < MAX_STAGGER_ITEMS} />
+                <AppText variant="numericSmall" tone="secondary" style={styles.percent}>
+                  {it.percentText}
+                </AppText>
                 <AppText variant="numeric" style={styles.amount}>
                   {it.amountText}
                 </AppText>

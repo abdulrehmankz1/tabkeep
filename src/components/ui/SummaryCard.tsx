@@ -54,7 +54,7 @@ export interface SummaryCardProps {
 
 export const COMPACT_SUMMARY = {
   paddingVertical: spacing.md,
-  paddingHorizontal: spacing.card,
+  paddingHorizontal: spacing.md,
   badge: 40,
   gap: spacing.stackGap,
   amountSize: 28,

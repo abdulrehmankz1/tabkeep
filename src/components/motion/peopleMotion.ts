@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut } from 'react-native-reanimated';
 import { fadeInUp, listLayout } from './entering';
 import { MAX_STAGGER_ITEMS, motionDuration, motionEasing } from './tokens';
 
@@ -35,25 +35,4 @@ export function rowExiting(reduceMotion: boolean) {
 
 export function rowLayout(reduceMotion: boolean) {
   return reduceMotion ? undefined : listLayout;
-}
-
-export function useEntranceCountUp(value: number, enabled = true, duration = 400): number {
-  const reduceMotion = useReducedMotion();
-  const [animate] = useState(enabled && !reduceMotion);
-  const [factor, setFactor] = useState(animate ? 0 : 1);
-
-  useEffect(() => {
-    if (!animate) return;
-    const start = Date.now();
-    let frame = 0;
-    const tick = () => {
-      const p = Math.min(1, (Date.now() - start) / duration);
-      setFactor(1 - Math.pow(1 - p, 3));
-      if (p < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [animate, duration]);
-
-  return factor >= 1 ? value : Math.round(value * factor);
 }

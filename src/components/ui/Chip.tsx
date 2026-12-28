@@ -13,7 +13,7 @@ import {
 import { Icon, IconName } from '../icons';
 import { PressableScale } from '../motion/PressableScale';
 import { PRESS_DIM } from '../motion/tokens';
-import { useSelectionProgress } from '../motion/useSelectionProgress';
+import { useSelectionInk, useSelectionProgress } from '../motion/useSelectionProgress';
 
 export interface ChipProps {
   label: string;
@@ -39,12 +39,9 @@ export function Chip({
   const colors = useTheme();
   const reduceMotion = useReducedMotion();
   const fillProgress = useSelectionProgress(selected, undefined, true);
-  const inkProgress = useSelectionProgress(selected);
   const fg = selected ? colors.bgPrimary : colors.textPrimary;
   const { textPrimary, bgPrimary } = colors;
-  const ink = {
-    color: inkProgress.interpolate({ inputRange: [0, 1], outputRange: [textPrimary, bgPrimary] }),
-  };
+  const ink = useSelectionInk(selected, textPrimary, bgPrimary);
   return (
     <PressableScale
       onPress={onPress}
@@ -74,7 +71,7 @@ export function Chip({
         <Icon name={icon} size={16} color={selected ? fg : (iconColor ?? colors.textPrimary)} />
       )}
       <Animated.Text
-        style={[styles.label, { color: fg }, !reduceMotion && ink]}
+        style={[styles.label, { color: ink }]}
         maxFontSizeMultiplier={maxFontScale.label}
         numberOfLines={1}
         adjustsFontSizeToFit
@@ -106,5 +103,5 @@ const styles = StyleSheet.create({
     left: -borderWidth.hairline,
     borderRadius: radius.chip,
   },
-  label: { ...textStyles.label, ...tabularNums },
+  label: { ...textStyles.label, ...tabularNums, flexShrink: 1 },
 });

@@ -56,7 +56,10 @@ export async function fetchAllExpenses(): Promise<MockExpense[]> {
   return records.map(toMockExpense);
 }
 
-export async function createExpense(input: NewExpenseInput, createdAt: Date = new Date()): Promise<MockExpense> {
+export async function createExpense(
+  input: NewExpenseInput,
+  createdAt: Date = new Date(),
+): Promise<MockExpense> {
   assertPaisas(input.amount);
   let created!: Expense;
   await database.write(async () => {
@@ -73,7 +76,10 @@ export async function createExpense(input: NewExpenseInput, createdAt: Date = ne
   return toMockExpense(created);
 }
 
-export type UpdateExpenseInput = Pick<NewExpenseInput, 'note' | 'category' | 'amount' | 'occurredAt'>;
+export type UpdateExpenseInput = Pick<
+  NewExpenseInput,
+  'note' | 'category' | 'amount' | 'occurredAt'
+>;
 
 export async function updateExpense(id: string, input: UpdateExpenseInput): Promise<MockExpense> {
   assertPaisas(input.amount);
@@ -133,16 +139,17 @@ export async function permanentlyDeleteExpense(id: string): Promise<void> {
 
 export async function purgeExpiredExpenses(): Promise<void> {
   await database.write(async () => {
-    const binned = await collection().query(Q.where('deleted_at', Q.notEq(null))).fetch();
+    const binned = await collection()
+      .query(Q.where('deleted_at', Q.notEq(null)))
+      .fetch();
     const expired = binned.filter((r) => r.deletedAt !== undefined && isExpiredInBin(r.deletedAt));
     if (expired.length === 0) return;
     await database.batch(...expired.map((r) => r.prepareDestroyPermanently()));
   });
 }
 
-export async function fetchAllExpensesRaw(): Promise<RawExpenseRecord[]> {
-  const records = await collection().query().fetch();
-  return records.map((r) => ({
+function toRawExpense(r: Expense): RawExpenseRecord {
+  return {
     amount: r.amount,
     category: r.category,
     note: r.note,
@@ -151,7 +158,17 @@ export async function fetchAllExpensesRaw(): Promise<RawExpenseRecord[]> {
     receiptImage: r.receiptImage,
     createdAt: r.createdAt.toISOString(),
     deletedAt: r.deletedAt,
-  }));
+  };
+}
+
+export async function fetchAllExpensesRaw(): Promise<RawExpenseRecord[]> {
+  const records = await collection().query().fetch();
+  return records.map(toRawExpense);
+}
+
+export async function fetchAllExpensesRawWithIds(): Promise<(RawExpenseRecord & { id: string })[]> {
+  const records = await collection().query().fetch();
+  return records.map((r) => ({ id: r.id, ...toRawExpense(r) }));
 }
 
 // Prepared ops that wipe and recreate all expenses; run inside a database.write via database.batch.

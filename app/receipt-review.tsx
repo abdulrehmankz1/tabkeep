@@ -24,6 +24,7 @@ import { useT } from '../src/i18n';
 import { resolveAmount } from '../src/lib/amountExpression';
 import { haptics } from '../src/lib/haptics';
 import { showSaveError } from '../src/lib/saveError';
+import { getDefaultAccountId, useAccountsStore } from '../src/store/useAccountsStore';
 import { useCustomCategories } from '../src/store/useCategoriesStore';
 import { useExpensesStore } from '../src/store/useExpensesStore';
 import { getCurrentCurrency, useSettingsStore } from '../src/store/useSettingsStore';
@@ -67,6 +68,7 @@ export default function ReceiptReview() {
   const submittingRef = useRef(false);
 
   const addExpense = useExpensesStore((s) => s.addExpense);
+  const setExpenseAccount = useAccountsStore((s) => s.setExpenseAccount);
 
   function handleSelectDate(picked: Date) {
     setDate(picked);
@@ -84,7 +86,7 @@ export default function ReceiptReview() {
     const paisas = resolved.paisas;
     submittingRef.current = true;
     try {
-      await addExpense({
+      const expenseId = await addExpense({
         note: merchant.trim() || category,
         amount: -Math.abs(paisas),
         category,
@@ -92,6 +94,8 @@ export default function ReceiptReview() {
         source: 'ocr',
         receiptImage: params.imageUri,
       });
+      const accountId = getDefaultAccountId();
+      if (accountId) await setExpenseAccount(expenseId, accountId).catch(() => undefined);
       router.dismissTo('/(tabs)');
     } catch (error) {
       submittingRef.current = false;

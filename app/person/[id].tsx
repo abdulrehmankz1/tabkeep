@@ -5,13 +5,13 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon } from '../../src/components/icons';
 import { useTodayKey } from '../../src/components/home/useTodayKey';
 import { FadeInUpView } from '../../src/components/motion/FadeInUpView';
-import { useEntranceCountUp } from '../../src/components/motion/peopleMotion';
 import { GUTTER, PillButton, SectionHead } from '../../src/components/people/kit';
 import { LiveShareSheet } from '../../src/components/people/LiveShareSheet';
 import { PersonEmptyTimeline } from '../../src/components/people/PersonEmptyTimeline';
 import { PersonShareCard } from '../../src/components/people/PersonShareCard';
 import { PersonTimeline } from '../../src/components/people/PersonTimeline';
 import { computeStats, groupEntriesByMonth } from '../../src/components/people/personStats';
+import { RemindSheet } from '../../src/components/people/RemindSheet';
 import { ViewingBadge } from '../../src/components/people/ViewingBadge';
 import { Avatar } from '../../src/components/Avatar';
 import { PersonSkeleton } from '../../src/components/skeleton/ScreenSkeletons';
@@ -35,8 +35,8 @@ import { safeBack, safePush } from '../../src/lib/navGuard';
 import { usePersonBalance } from '../../src/lib/peopleBalances';
 import { sharePersonStatementPdf } from '../../src/lib/personStatementPdf';
 import { shareImageFile, showShareError } from '../../src/lib/shareFile';
-import { openWhatsApp } from '../../src/lib/whatsapp';
 import { confirmMoveToBinPerson, usePeopleStore } from '../../src/store/usePeopleStore';
+import { useProfile } from '../../src/store/useProfileStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
 import { useShareStore } from '../../src/store/useShareStore';
 import { maxFontScale, minTouchTarget, spacing, textStyles, useTheme } from '../../src/theme';
@@ -56,7 +56,6 @@ export default function PersonDetail() {
   const person = row?.person;
   const entries = person?.entries;
   const balance = row?.balance ?? 0;
-  const shownBalance = useEntranceCountUp(balance, !!person);
   const stats = useMemo(
     () => computeStats(entries ?? [], todayKey, language),
     [entries, todayKey, language],
@@ -68,6 +67,8 @@ export default function PersonDetail() {
   const [shareOpen, setShareOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [liveOpen, setLiveOpen] = useState(false);
+  const [remindOpen, setRemindOpen] = useState(false);
+  const { name: ownerName } = useProfile();
   const liveShare = useShareStore((s) => (id ? s.shares[id] : undefined));
   const { cardRef, mounted, onLayout, capture } = useShareCapture();
 
@@ -104,12 +105,8 @@ export default function PersonDetail() {
     safePush(`/add-transaction?personId=${person.id}&direction=${direction}`);
 
   function sendReminder() {
-    if (!person) return;
     haptics.tap();
-    openWhatsApp(
-      person.phone,
-      t('people.detail.reminderMessage', { name: person.name, amount: formatAmount(balance) }),
-    ).catch(() => undefined);
+    setRemindOpen(true);
   }
 
   function settleUp() {
@@ -137,7 +134,7 @@ export default function PersonDetail() {
   function sharePdf() {
     setShareOpen(false);
     if (!person) return;
-    runShare(() => sharePersonStatementPdf(person));
+    runShare(() => sharePersonStatementPdf(person, { ownerName }));
   }
 
   function shareImage() {
@@ -180,7 +177,7 @@ export default function PersonDetail() {
   const toneColor =
     tone === 'in' ? colors.moneyIn : tone === 'out' ? colors.moneyOut : colors.textSecondary;
 
-  const balanceParts = splitAmount(settled ? 0 : Math.abs(shownBalance));
+  const balanceParts = splitAmount(Math.abs(balance));
   const totalsText = t('people.detail.totals', {
     given: formatAmount(stats.totalGave),
     received: formatAmount(stats.totalReceived),
@@ -375,8 +372,20 @@ export default function PersonDetail() {
       </ScrollView>
 
       <ShareCaptureHost mounted={mounted} onLayout={onLayout}>
-        <PersonShareCard ref={cardRef} person={person} todayKey={todayKey} />
+        <PersonShareCard
+          ref={cardRef}
+          person={person}
+          todayKey={todayKey}
+          ownerName={ownerName}
+        />
       </ShareCaptureHost>
+
+      <RemindSheet
+        person={person}
+        todayKey={todayKey}
+        visible={remindOpen}
+        onClose={() => setRemindOpen(false)}
+      />
 
       <OptionSheet
         visible={shareOpen}

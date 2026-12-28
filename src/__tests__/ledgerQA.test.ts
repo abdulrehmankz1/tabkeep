@@ -20,7 +20,7 @@ jest.mock('../db/index', () => {
   const m = require('../db/models');
   const adapter = new Loki({ schema: sch, migrations: mig, useWebWorker: false, useIncrementalIndexedDB: false });
   return {
-    database: new DB({ adapter, modelClasses: [m.Expense, m.Person, m.Transaction, m.LogSheetRecord] }),
+    database: new DB({ adapter, modelClasses: m.ALL_MODEL_CLASSES }),
   };
 });
 

@@ -7,7 +7,7 @@ jest.mock('../db/index', () => {
   const mig = require('../db/migrations').default;
   const m = require('../db/models');
   const adapter = new Loki({ schema: sch, migrations: mig, useWebWorker: false, useIncrementalIndexedDB: false });
-  return { database: new DB({ adapter, modelClasses: [m.Expense, m.Person, m.Transaction, m.LogSheetRecord] }) };
+  return { database: new DB({ adapter, modelClasses: m.ALL_MODEL_CLASSES }) };
 });
 
 let mockPicked: { canceled: boolean; result?: { text: () => Promise<string> } } = { canceled: true };

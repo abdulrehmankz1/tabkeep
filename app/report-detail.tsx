@@ -236,6 +236,16 @@ export default function ReportDetail() {
           loading={sharing}
           onPress={handleShare}
         />
+        <ActionButton
+          style={styles.share}
+          variant="secondary"
+          icon="download"
+          label={t('export.monthPdf')}
+          onPress={() => {
+            haptics.tap();
+            safePush(`/export-report?month=${offset}`);
+          }}
+        />
       </ScrollView>
     </SafeAreaView>
   );

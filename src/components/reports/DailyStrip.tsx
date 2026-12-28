@@ -88,9 +88,10 @@ function Bar({
     >
       {empty ? (
         <Animated.View
+          testID={today ? 'daily-empty-today' : undefined}
           style={[
             styles.emptyDot,
-            { backgroundColor: selected ? colors.textPrimary : today ? colors.chartToday : colors.border },
+            { backgroundColor: selected ? colors.textPrimary : colors.border },
             pulse,
           ]}
         />
@@ -150,6 +151,7 @@ function Strip({ monthOffset, totalsByDate, todayKey, onOpenDay, height = DAILY_
   }
 
   function tickStyle(tick: AxisTick) {
+    if (tick.today) return [styles.axisText, { left: `${((tick.index + 0.5) / days.length) * 100}%` as const, marginLeft: -TICK_WIDTH / 2 }];
     if (tick.index === 0) return [styles.axisText, styles.axisStart, { left: 0 }];
     if (tick.index === last) return [styles.axisText, styles.axisEnd, { right: 0 }];
     return [styles.axisText, { left: `${((tick.index + 0.5) / days.length) * 100}%` as const, marginLeft: -TICK_WIDTH / 2 }];
@@ -208,7 +210,7 @@ function Strip({ monthOffset, totalsByDate, todayKey, onOpenDay, height = DAILY_
       ) : null}
       <View style={styles.axis} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {ticks.map((tick) => (
-          <AppText key={tick.date} variant="meta" tone={tick.today ? 'primary' : 'tertiary'} numberOfLines={1} style={tickStyle(tick)}>
+          <AppText key={tick.date} testID={tick.today ? 'daily-axis-today' : undefined} variant="meta" tone={tick.today ? 'primary' : 'tertiary'} numberOfLines={1} style={tickStyle(tick)}>
             {tickLabel(tick)}
           </AppText>
         ))}

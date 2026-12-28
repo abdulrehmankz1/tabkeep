@@ -1,9 +1,20 @@
-import { Linking, Share } from 'react-native';
-import { buildWhatsAppUrl, openWhatsApp } from '../lib/whatsapp';
+import { Linking, Platform, Share } from 'react-native';
+import { buildWhatsAppUrl, openWhatsApp, sendFileOnWhatsApp } from '../lib/whatsapp';
 
 const canOpenURL = jest.spyOn(Linking, 'canOpenURL');
 const openURL = jest.spyOn(Linking, 'openURL');
 const share = jest.spyOn(Share, 'share');
+
+const mockInstalled = jest.fn();
+const mockSingle = jest.fn();
+jest.mock('react-native-share', () => ({
+  __esModule: true,
+  default: {
+    isPackageInstalled: async (name: string) => ({ isInstalled: mockInstalled(name) }),
+    shareSingle: (...a: unknown[]) => mockSingle(...a),
+  },
+  Social: { Whatsapp: 'whatsapp', Whatsappbusiness: 'whatsappbusiness' },
+}));
 
 const base = 'https://wa.me/';
 
@@ -75,5 +86,42 @@ describe('openWhatsApp', () => {
   it('does not throw when share fails', async () => {
     share.mockRejectedValue(new Error('x'));
     await expect(openWhatsApp(undefined, 'hi')).resolves.toBe(false);
+  });
+});
+
+describe('sendFileOnWhatsApp', () => {
+  const file = { uri: 'file:///a.pdf', mimeType: 'application/pdf' };
+  const os = Platform.OS;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    Platform.OS = 'android';
+    mockSingle.mockResolvedValue({});
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    Platform.OS = os;
+  });
+
+  it('sends to the contact, using WhatsApp Business when it is the only one', async () => {
+    mockInstalled.mockImplementation((name: string) => name === 'com.whatsapp.w4b');
+    await expect(sendFileOnWhatsApp('0300 1234567', file, 'hi')).resolves.toBe(true);
+    expect(mockSingle).toHaveBeenCalledWith({
+      social: 'whatsappbusiness',
+      whatsAppNumber: '923001234567',
+      url: 'file:///a.pdf',
+      type: 'application/pdf',
+      message: 'hi',
+    });
+  });
+
+  it('reports false so the caller can fall back', async () => {
+    mockInstalled.mockReturnValue(false);
+    await expect(sendFileOnWhatsApp('03001234567', file, 'hi')).resolves.toBe(false);
+    await expect(sendFileOnWhatsApp(undefined, file, 'hi')).resolves.toBe(false);
+    expect(mockSingle).not.toHaveBeenCalled();
+    mockInstalled.mockReturnValue(true);
+    mockSingle.mockRejectedValue(new Error('boom'));
+    await expect(sendFileOnWhatsApp('03001234567', file, 'hi')).resolves.toBe(false);
   });
 });

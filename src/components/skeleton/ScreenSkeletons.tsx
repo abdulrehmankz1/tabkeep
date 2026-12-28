@@ -7,9 +7,10 @@ import { homeSectionHeadStyles } from '../home/SectionHead';
 import { recentDaysStyles } from '../home/RecentDays';
 import { spendHeroStyles } from '../home/SpendHero';
 import { GUTTER, peopleKitStyles, RowDivider, SurfaceCard } from '../people/kit';
-import { peopleListRowStyles } from '../people/PeopleListRow';
+import { PEOPLE_AVATAR, peopleListRowStyles } from '../people/PeopleListRow';
 import { personTimelineStyles } from '../people/PersonTimeline';
 import { categoryBarRowStyles } from '../reports/CategoryBarRow';
+import { CASHFLOW_BAR_HEIGHT } from '../reports/IncomeVsSpentCard';
 import { DAILY_CHART_HEIGHT } from '../reports/DailyStrip';
 import { reportsSectionHeadStyles } from '../reports/SectionHead';
 import { Card } from '../ui/Card';
@@ -69,6 +70,14 @@ export function HomeSkeleton() {
       </Card>
 
       <View testID="skeleton-home-facts" style={spendHeroStyles.facts}>
+        {[0, 1].map((i) => (
+          <Card key={i} divided={false} style={[spendHeroStyles.fact, surface]}>
+            <TextBone variant="label" width="55%" />
+            <TextBone variant="numericMedium" width="80%" style={spendHeroStyles.factValue} />
+          </Card>
+        ))}
+      </View>
+      <View testID="skeleton-home-finance" style={spendHeroStyles.facts}>
         {[0, 1].map((i) => (
           <Card key={i} divided={false} style={[spendHeroStyles.fact, surface]}>
             <TextBone variant="label" width="55%" />
@@ -151,7 +160,7 @@ export function PeopleSkeleton() {
                   <RowDivider first={i === 0} />
                   <View style={[peopleListRowStyles.wrap, remind && peopleListRowStyles.wrapRemind]}>
                     <View style={peopleListRowStyles.row}>
-                      <Bone circle={44} />
+                      <Bone circle={PEOPLE_AVATAR} />
                       <View style={peopleListRowStyles.body}>
                         <TextBone variant="subtitle" width={key % 2 ? '45%' : '60%'} />
                         <TextBone variant="meta" width="40%" />
@@ -283,6 +292,24 @@ export function ReportsSkeleton() {
         </View>
       </Card>
       <Card divided={false} style={[styles.reportCard, styles.chartCard, cardBg]}>
+        <View testID="skeleton-reports-cashflow" style={styles.cashflow}>
+          <TextBone variant="label" width={120} />
+          {[1, 0.6].map((w) => (
+            <View key={w} style={styles.cashflowRow}>
+              <View style={styles.cashflowHead}>
+                <TextBone variant="bodyStrong" width={64} />
+                <TextBone variant="numericSmall" width={72} />
+              </View>
+              <Bone width={`${w * 100}%`} height={CASHFLOW_BAR_HEIGHT} radius={radius.pill} />
+            </View>
+          ))}
+          <View style={styles.cashflowHead}>
+            <TextBone variant="bodyStrong" width={40} />
+            <TextBone variant="numeric" width={80} />
+          </View>
+        </View>
+      </Card>
+      <Card divided={false} style={[styles.reportCard, styles.chartCard, cardBg]}>
         <TextBone variant="label" width={120} />
         <View testID="skeleton-reports-chart" style={styles.bars}>
           {REPORT_BARS.map((f, i) => (
@@ -336,4 +363,7 @@ const styles = StyleSheet.create({
   slot: { flex: 1, alignItems: 'center', paddingHorizontal: 1 },
   bar: { maxWidth: 8 },
   listCard: { paddingVertical: spacing.xs, overflow: 'hidden' },
+  cashflow: { gap: spacing.sm },
+  cashflowRow: { gap: spacing.xs },
+  cashflowHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });

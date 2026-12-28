@@ -73,6 +73,14 @@ jest.mock('../store/useExpensesStore', () => {
   };
 });
 
+jest.mock('../store/useAccountsStore', () => {
+  const state = {
+    accounts: [{ id: 'primary', name: 'Primary', isDefault: true, archived: false }],
+    links: new Map(),
+  };
+  return { useAccountsStore: (sel: (s: typeof state) => unknown) => sel(state) };
+});
+
 import ExpenseDetail from '../../app/expense/[id]';
 
 function render(): ReactTestRenderer {

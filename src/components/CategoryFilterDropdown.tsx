@@ -94,7 +94,7 @@ export function CategoryFilterDropdown({
         </Text>
         <Icon name="chevrondown" size={18} color={colors.textSecondary} />
       </Pressable>
-      <BottomSheet visible={open} title={title} onClose={() => setOpen(false)}>
+      <BottomSheet dismissKeyboard visible={open} title={title} onClose={() => setOpen(false)}>
         <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll} showsVerticalScrollIndicator={false}>
           <Card style={styles.card}>
             {options.map((o) => {

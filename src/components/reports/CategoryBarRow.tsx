@@ -3,8 +3,6 @@ import { useT } from '../../i18n';
 import { haptics } from '../../lib/haptics';
 import { formatAmount } from '../../lib/money';
 import { minTouchTarget, spacing, useTheme } from '../../theme';
-import { MAX_STAGGER_ITEMS } from '../motion/tokens';
-import { useRevealPercent } from '../motion/useRevealCount';
 import { AppText } from '../ui';
 import { AnimatedBar } from './AnimatedBar';
 import { useChartPalette } from './useChartPalette';
@@ -39,7 +37,6 @@ export function CategoryBarRow({
   const tone = useChartPalette();
   const amount = formatAmount(total);
   const fraction = maxShare > 0 ? share / maxShare : 0;
-  const shownPct = useRevealPercent(pctText, undefined, index < MAX_STAGGER_ITEMS);
 
   return (
     <>
@@ -69,7 +66,7 @@ export function CategoryBarRow({
             {amount}
           </AppText>
           <AppText variant="meta" tone="tertiary" numberOfLines={1} style={styles.pct}>
-            {shownPct}
+            {pctText}
           </AppText>
         </View>
         <AnimatedBar

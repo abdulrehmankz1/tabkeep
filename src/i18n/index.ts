@@ -3,6 +3,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import type { Language } from '../store/useSettingsStore';
 import enAbout from './locales/en/about';
 import enAccount from './locales/en/account';
+import enAccounts from './locales/en/accounts';
 import enAuth from './locales/en/auth';
 import enBackup from './locales/en/backup';
 import enBin from './locales/en/bin';
@@ -11,7 +12,10 @@ import enCategories from './locales/en/categories';
 import enCommon from './locales/en/common';
 import enDates from './locales/en/dates';
 import enExpenses from './locales/en/expenses';
+import enExport from './locales/en/export';
+import enGoals from './locales/en/goals';
 import enHome from './locales/en/home';
+import enIncome from './locales/en/income';
 import enKeypad from './locales/en/keypad';
 import enLogsheets from './locales/en/logsheets';
 import enNav from './locales/en/nav';
@@ -20,6 +24,7 @@ import enReports from './locales/en/reports';
 import enSettings from './locales/en/settings';
 import urAbout from './locales/ur/about';
 import urAccount from './locales/ur/account';
+import urAccounts from './locales/ur/accounts';
 import urAuth from './locales/ur/auth';
 import urBackup from './locales/ur/backup';
 import urBin from './locales/ur/bin';
@@ -28,7 +33,10 @@ import urCategories from './locales/ur/categories';
 import urCommon from './locales/ur/common';
 import urDates from './locales/ur/dates';
 import urExpenses from './locales/ur/expenses';
+import urExport from './locales/ur/export';
+import urGoals from './locales/ur/goals';
 import urHome from './locales/ur/home';
+import urIncome from './locales/ur/income';
 import urKeypad from './locales/ur/keypad';
 import urLogsheets from './locales/ur/logsheets';
 import urNav from './locales/ur/nav';
@@ -60,6 +68,10 @@ export const NAMESPACES = {
     reports: enReports,
     expenses: enExpenses,
     categories: enCategories,
+    accounts: enAccounts,
+    income: enIncome,
+    goals: enGoals,
+    export: enExport,
   },
   ur: {
     common: urCommon,
@@ -79,6 +91,10 @@ export const NAMESPACES = {
     reports: urReports,
     expenses: urExpenses,
     categories: urCategories,
+    accounts: urAccounts,
+    income: urIncome,
+    goals: urGoals,
+    export: urExport,
   },
 } as const;
 

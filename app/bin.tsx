@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   IconTile,
   Monogram,
@@ -9,50 +9,23 @@ import {
   SettingsRow,
   TILE_INSET,
 } from '../src/components/settings/SettingsList';
+import { BinRowActions, FinanceBinSections, useFinanceBin } from '../src/components/bin/FinanceBin';
 import { FadeInUpView } from '../src/components/motion/FadeInUpView';
-import { ActionButton, AppText, EmptyState, IconButton, ScreenHeader } from '../src/components/ui';
+import { AppText, EmptyState, ScreenHeader } from '../src/components/ui';
 import { useT } from '../src/i18n';
 import { BIN_RETENTION_DAYS, daysLeftInBin } from '../src/lib/bin';
 import { haptics } from '../src/lib/haptics';
+import { formatAmount } from '../src/lib/money';
 import { showActionError } from '../src/lib/saveError';
 import { confirmPermanentDelete, useExpensesStore } from '../src/store/useExpensesStore';
 import { confirmPermanentDeletePerson, usePeopleStore } from '../src/store/usePeopleStore';
 import { useSettingsStore } from '../src/store/useSettingsStore';
 import { spacing, useTheme } from '../src/theme';
 
-interface RowActionsProps {
-  restoreLabel: string;
-  deleteLabel: string;
-  onRestore: () => void;
-  onDelete: () => void;
-}
-
-function RowActions({ restoreLabel, deleteLabel, onRestore, onDelete }: RowActionsProps) {
-  const t = useT();
-  const colors = useTheme();
-  return (
-    <View style={styles.actions}>
-      <ActionButton
-        size="sm"
-        variant="secondary"
-        label={t('bin.restore')}
-        accessibilityLabel={restoreLabel}
-        onPress={onRestore}
-      />
-      <IconButton
-        icon="trash"
-        iconSize={20}
-        color={colors.moneyOut}
-        accessibilityLabel={deleteLabel}
-        onPress={onDelete}
-      />
-    </View>
-  );
-}
-
 export default function Bin() {
   const t = useT();
   const colors = useTheme();
+  const insets = useSafeAreaInsets();
   useSettingsStore((s) => s.currencyCode);
   const allExpenses = useExpensesStore((s) => s.expenses);
   const binnedExpenses = useMemo(() => allExpenses.filter((e) => e.deletedAt), [allExpenses]);
@@ -69,7 +42,9 @@ export default function Bin() {
     purgeExpiredPeople().catch((error) => console.warn('[bin] purge people failed', error));
   }, [purgeExpiredExpenses, purgeExpiredPeople]);
 
-  const isEmpty = binnedExpenses.length === 0 && binnedPeople.length === 0;
+  const financeBin = useFinanceBin();
+  const isEmpty =
+    binnedExpenses.length === 0 && binnedPeople.length === 0 && financeBin.count === 0;
 
   async function handleRestoreExpense(id: string) {
     try {
@@ -93,7 +68,7 @@ export default function Bin() {
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.bgPrimary }]} edges={['top']}>
       <ScreenHeader />
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]} showsVerticalScrollIndicator={false}>
         <PageTitle title={t('bin.title')}>
           {!isEmpty && (
             <AppText variant="caption" tone="secondary">
@@ -122,10 +97,11 @@ export default function Bin() {
                   key={item.id}
                   leading={<IconTile icon={item.icon} />}
                   title={item.note}
-                  meta={t('bin.daysLeft', { count: daysLeftInBin(item.deletedAt!) })}
+                  meta={`${formatAmount(Math.abs(item.amount))} · ${t('bin.daysLeft', { count: daysLeftInBin(item.deletedAt!) })}`}
                   chevron={false}
+                  titleLines={1}
                   trailing={
-                    <RowActions
+                    <BinRowActions
                       restoreLabel={`${t('bin.restore')}, ${item.note}`}
                       deleteLabel={`${t('common.delete')}, ${item.note}`}
                       onRestore={() => handleRestoreExpense(item.id)}
@@ -148,8 +124,9 @@ export default function Bin() {
                   title={item.name}
                   meta={t('bin.daysLeft', { count: daysLeftInBin(item.deletedAt!) })}
                   chevron={false}
+                  titleLines={1}
                   trailing={
-                    <RowActions
+                    <BinRowActions
                       restoreLabel={`${t('bin.restore')}, ${item.name}`}
                       deleteLabel={`${t('common.delete')}, ${item.name}`}
                       onRestore={() => handleRestorePerson(item.id)}
@@ -161,6 +138,8 @@ export default function Bin() {
             </SettingsGroup>
           </FadeInUpView>
         )}
+
+        <FinanceBinSections bin={financeBin} startIndex={2} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -168,7 +147,6 @@ export default function Bin() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingHorizontal: spacing.screen, paddingBottom: spacing.xl },
+  content: { paddingHorizontal: spacing.screen },
   empty: { marginTop: spacing.xxl },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
 });

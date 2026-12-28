@@ -5,7 +5,8 @@ import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLanguage, useT } from '../../src/i18n';
 import { useTodayKey } from '../../src/components/home/useTodayKey';
-import { useEntranceCountUp, useEntranceWindow } from '../../src/components/motion/peopleMotion';
+import { RemindSheet } from '../../src/components/people/RemindSheet';
+import { useEntranceWindow } from '../../src/components/motion/peopleMotion';
 import { RevealView } from '../../src/components/motion/RevealView';
 import {
   GUTTER,
@@ -33,11 +34,10 @@ import {
 import { PeopleSkeleton } from '../../src/components/skeleton/ScreenSkeletons';
 import { SkeletonSwap } from '../../src/components/skeleton/Skeleton';
 import { useScreenStatus } from '../../src/components/skeleton/useScreenStatus';
-import { formatAmount } from '../../src/lib/money';
+import { haptics } from '../../src/lib/haptics';
 import { safePush } from '../../src/lib/navGuard';
 import { PersonBalance, usePeopleBalances } from '../../src/lib/peopleBalances';
 import { useScrollToTopOnBlur } from '../../src/lib/useScrollToTopOnBlur';
-import { openWhatsApp } from '../../src/lib/whatsapp';
 import { confirmMoveToBinPerson, usePeopleStore } from '../../src/store/usePeopleStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
 import { useShareStore } from '../../src/store/useShareStore';
@@ -47,20 +47,11 @@ function SectionGap() {
   return <View style={styles.gap} />;
 }
 
-function Subtotal({
-  amount,
-  tone,
-  animate,
-}: {
-  amount: number;
-  tone: 'in' | 'out';
-  animate: boolean;
-}) {
+function Subtotal({ amount, tone }: { amount: number; tone: 'in' | 'out' }) {
   const colors = useTheme();
-  const shown = useEntranceCountUp(amount, animate);
   return (
     <AmountText
-      amount={shown}
+      amount={amount}
       tone={tone}
       sign
       arrow={false}
@@ -84,7 +75,9 @@ export default function People() {
   const bottom = useTabBarSpace();
   useSettingsStore((s) => s.currencyCode);
   const hydrated = usePeopleStore((s) => s.hydrated);
-  const { list, totals } = usePeopleBalances();
+  const { list, byId, totals } = usePeopleBalances();
+  const [remindId, setRemindId] = useState<string | null>(null);
+  const [remindOpen, setRemindOpen] = useState(false);
   const shares = useShareStore((s) => s.shares);
   const params = useLocalSearchParams<{ filter?: string }>();
   const paramFilter = parseFilter(params.filter);
@@ -140,11 +133,12 @@ export default function People() {
     </View>
   );
 
-  const remind = (p: PersonBalance) =>
-    openWhatsApp(
-      p.phone,
-      t('people.detail.reminderMessage', { name: p.name, amount: formatAmount(p.balance) }),
-    ).catch(() => undefined);
+  const remind = (p: PersonBalance) => {
+    haptics.tap();
+    setRemindId(p.id);
+    setRemindOpen(true);
+  };
+  const remindPerson = remindId ? byId[remindId]?.person : undefined;
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.bgPrimary }]} edges={['top']}>
@@ -216,7 +210,6 @@ export default function People() {
                         <Subtotal
                           amount={item.subtotal}
                           tone={item.key === 'theyOwe' ? 'in' : 'out'}
-                          animate={entrance}
                         />
                       ) : undefined
                     }
@@ -249,6 +242,14 @@ export default function People() {
           />
         )}
       </SkeletonSwap>
+      {remindPerson ? (
+        <RemindSheet
+          person={remindPerson}
+          todayKey={todayKey}
+          visible={remindOpen}
+          onClose={() => setRemindOpen(false)}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

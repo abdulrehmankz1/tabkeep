@@ -7,6 +7,7 @@ import {
   Text,
   TextInput,
   TextInputProps,
+  TextStyle,
   View,
   ViewStyle,
 } from 'react-native';
@@ -103,6 +104,7 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style' | 'multilin
   error?: string;
   multiline?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
+  labelStyle?: StyleProp<TextStyle>;
 }
 
 export const TextField = forwardRef<TextInput, TextFieldProps>(function TextField(
@@ -114,6 +116,7 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
     error,
     multiline,
     containerStyle,
+    labelStyle,
     onFocus,
     onBlur,
     maxLength,
@@ -155,7 +158,7 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
     <View style={[styles.wrap, containerStyle]}>
       {!!label && (
         <Text
-          style={[styles.label, { color: colors.textSecondary }]}
+          style={[styles.label, { color: colors.textSecondary }, labelStyle]}
           maxFontSizeMultiplier={maxFontScale.label}
         >
           {label}

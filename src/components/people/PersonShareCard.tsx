@@ -28,10 +28,12 @@ type MaybeDeleted = PersonEntry & { deletedAt?: number | null };
 interface PersonShareCardProps {
   person: MockPerson;
   todayKey: string;
+  ownerName?: string;
+  message?: string;
 }
 
 export const PersonShareCard = forwardRef<View, PersonShareCardProps>(function PersonShareCard(
-  { person, todayKey },
+  { person, todayKey, ownerName, message },
   ref,
 ) {
   const t = useT();
@@ -55,8 +57,8 @@ export const PersonShareCard = forwardRef<View, PersonShareCardProps>(function P
   const caption = settled
     ? t('people.share.settled')
     : owedToYou
-      ? t('people.share.willReceive')
-      : t('people.share.youOwe');
+      ? t('people.share.hasToPay', { name: person.name })
+      : t('people.share.toReceive', { name: person.name });
   const shown = active.slice(0, MAX_ENTRIES);
 
   return (
@@ -73,6 +75,16 @@ export const PersonShareCard = forwardRef<View, PersonShareCardProps>(function P
       <Text allowFontScaling={false} style={styles.name}>
         {person.name}
       </Text>
+      {!!ownerName && (
+        <Text allowFontScaling={false} style={styles.caption}>
+          {t('people.share.accountWith', { name: ownerName })}
+        </Text>
+      )}
+      {!!message && (
+        <Text allowFontScaling={false} style={styles.message}>
+          {message}
+        </Text>
+      )}
 
       <View
         style={[
@@ -86,7 +98,6 @@ export const PersonShareCard = forwardRef<View, PersonShareCardProps>(function P
           {caption}
         </Text>
         <Text allowFontScaling={false} style={[styles.balance, { color: tone }]}>
-          {settled ? '' : owedToYou ? '+ ' : '- '}
           {formatAmount(Math.abs(balance))}
         </Text>
       </View>
@@ -94,7 +105,7 @@ export const PersonShareCard = forwardRef<View, PersonShareCardProps>(function P
       <View style={styles.totals}>
         <View style={styles.totalCell}>
           <Text allowFontScaling={false} style={styles.caption}>
-            {t('people.share.given')}
+            {t('people.share.given', { name: person.name })}
           </Text>
           <Text allowFontScaling={false} style={[styles.totalValue, { color: PALETTE.moneyOut }]}>
             {formatAmount(totalGave)}
@@ -102,7 +113,7 @@ export const PersonShareCard = forwardRef<View, PersonShareCardProps>(function P
         </View>
         <View style={[styles.totalCell, styles.totalCellLast]}>
           <Text allowFontScaling={false} style={styles.caption}>
-            {t('people.share.received')}
+            {t('people.share.received', { name: person.name })}
           </Text>
           <Text allowFontScaling={false} style={[styles.totalValue, { color: PALETTE.moneyIn }]}>
             {formatAmount(totalReceived)}
@@ -120,7 +131,7 @@ export const PersonShareCard = forwardRef<View, PersonShareCardProps>(function P
             <View key={entry.id} style={[styles.entryRow, i > 0 && styles.entryDivider]}>
               <View style={styles.entryMain}>
                 <Text allowFontScaling={false} style={styles.entryNote}>
-                  {entry.note?.trim() || (gave ? t('people.share.gave') : t('people.share.got'))}
+                  {entry.note?.trim() || t(gave ? 'people.share.given' : 'people.share.received', { name: person.name })}
                 </Text>
                 <Text allowFontScaling={false} style={styles.entryDate}>
                   {labelForIsoDate(entry.date, todayKey, language)}
@@ -130,7 +141,6 @@ export const PersonShareCard = forwardRef<View, PersonShareCardProps>(function P
                 allowFontScaling={false}
                 style={[styles.entryAmount, { color: gave ? PALETTE.moneyOut : PALETTE.moneyIn }]}
               >
-                {gave ? '- ' : '+ '}
                 {formatAmount(entry.amount)}
               </Text>
             </View>
@@ -172,6 +182,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     borderWidth: borderWidth.strong,
   },
+  message: { ...textStyles.body, color: PALETTE.ink, marginTop: 12 },
   caption: { ...textStyles.label, color: PALETTE.muted },
   balance: { ...textStyles.display, marginTop: 4, fontVariant: ['tabular-nums', 'lining-nums'] },
   totals: {
