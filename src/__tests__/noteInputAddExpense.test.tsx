@@ -79,7 +79,11 @@ jest.mock('../store/useIncomeStore', () => {
   useIncomeStore.getState = () => state;
   return { useIncomeStore };
 });
-jest.mock('../components/accounts', () => ({ AccountPickerChip: () => null }));
+jest.mock('../components/accounts', () => ({
+  AccountPickerChip: () => null,
+  PayerPickerChip: () => null,
+  PayerDebtNote: () => null,
+}));
 
 import AddExpense from '../../app/add-expense';
 import { NOTE_MAX_LENGTH, shouldShowKeypad } from '../lib/noteInput';

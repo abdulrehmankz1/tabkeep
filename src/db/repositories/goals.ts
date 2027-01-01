@@ -14,6 +14,7 @@ import Expense from '../models/Expense';
 import ExpenseAccount from '../models/ExpenseAccount';
 import Goal from '../models/Goal';
 import GoalEntry from '../models/GoalEntry';
+import { writeWithExpenseLedger } from './expenseLedger';
 import { assertPositivePaisas } from './incomes';
 import { upsertOps } from './upsert';
 
@@ -407,9 +408,9 @@ export async function undoGoalBought(
   expenseId?: string,
   now: number = Date.now(),
 ): Promise<void> {
-  await database.write(async () => {
+  await writeWithExpenseLedger(async () => {
     const goal = await goals().find(goalId);
-    if (goal.status !== 'completed') return;
+    if (goal.status !== 'completed') return [];
     const purchases = (await entriesFor(goalId)).filter(
       (e) => e.kind === 'purchase' && e.deletedAt === undefined,
     );
@@ -436,6 +437,7 @@ export async function undoGoalBought(
       } catch {}
     }
     await database.batch(ops);
+    return [...expenseIds];
   });
 }
 

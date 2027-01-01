@@ -30,6 +30,16 @@ export interface RawPersonRecord {
   entries: RawEntryRecord[];
 }
 
+export type RestorableEntryRecord = RawEntryRecord & { id?: string };
+export type RestorablePersonRecord = Omit<RawPersonRecord, 'entries'> & {
+  entries: RestorableEntryRecord[];
+};
+
+export type WithId<T> = T & { id: string };
+export type RawPersonRecordWithIds = WithId<Omit<RawPersonRecord, 'entries'>> & {
+  entries: WithId<RawEntryRecord>[];
+};
+
 const people = () => database.get<Person>('people');
 const transactions = () => database.get<Transaction>('transactions');
 
@@ -283,16 +293,17 @@ export async function purgeExpiredPeople(): Promise<void> {
   });
 }
 
-export async function fetchAllPeopleRaw(): Promise<RawPersonRecord[]> {
+export async function fetchAllPeopleRawWithIds(): Promise<RawPersonRecordWithIds[]> {
   const [personRecords, entryRecords] = await Promise.all([
     people().query().fetch(),
     transactions().query().fetch(),
   ]);
 
-  const entriesByPerson = new Map<string, RawEntryRecord[]>();
+  const entriesByPerson = new Map<string, WithId<RawEntryRecord>[]>();
   for (const r of entryRecords) {
     const list = entriesByPerson.get(r.personId) ?? [];
     list.push({
+      id: r.id,
       amount: r.amount,
       direction: r.direction,
       note: r.note,
@@ -303,6 +314,7 @@ export async function fetchAllPeopleRaw(): Promise<RawPersonRecord[]> {
   }
 
   return personRecords.map((r) => ({
+    id: r.id,
     name: r.name,
     phone: r.phone,
     createdAt: r.createdAt.toISOString(),
@@ -311,8 +323,15 @@ export async function fetchAllPeopleRaw(): Promise<RawPersonRecord[]> {
   }));
 }
 
-// Prepared ops that wipe and recreate all people and entries; run inside a database.write via database.batch.
-export async function prepareReplaceAllPeople(records: RawPersonRecord[]): Promise<Model[]> {
+export async function fetchAllPeopleRaw(): Promise<RawPersonRecord[]> {
+  return (await fetchAllPeopleRawWithIds()).map(({ id: _personId, entries, ...person }) => ({
+    ...person,
+    entries: entries.map(({ id: _entryId, ...entry }) => entry),
+  }));
+}
+
+// Prepared ops that wipe and recreate all people and entries, people last; run inside a database.write via database.batch.
+export async function prepareReplaceAllPeople(records: RestorablePersonRecord[]): Promise<Model[]> {
   const [existingPeople, existingEntries] = await Promise.all([
     people().query().fetch(),
     transactions().query().fetch(),
@@ -328,6 +347,7 @@ export async function prepareReplaceAllPeople(records: RawPersonRecord[]): Promi
   const newEntries = records.flatMap((input, i) =>
     input.entries.map((entry) =>
       transactions().prepareCreate((t) => {
+        if (entry.id) t._raw.id = entry.id;
         t.personId = newPeople[i].id;
         t.amount = entry.amount;
         t.direction = entry.direction;
@@ -340,8 +360,8 @@ export async function prepareReplaceAllPeople(records: RawPersonRecord[]): Promi
   return [
     ...existingPeople.map((r) => r.prepareDestroyPermanently()),
     ...existingEntries.map((r) => r.prepareDestroyPermanently()),
-    ...newPeople,
     ...newEntries,
+    ...newPeople,
   ];
 }
 

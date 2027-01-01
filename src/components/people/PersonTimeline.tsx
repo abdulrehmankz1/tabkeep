@@ -7,7 +7,9 @@ import { haptics } from '../../lib/haptics';
 import { formatAmount } from '../../lib/money';
 import { safePush } from '../../lib/navGuard';
 import { showActionError } from '../../lib/saveError';
+import { useAccountsStore } from '../../store/useAccountsStore';
 import { useDialogStore } from '../../store/useDialogStore';
+import { confirmMoveToBin, useExpensesStore } from '../../store/useExpensesStore';
 import { usePeopleStore } from '../../store/usePeopleStore';
 import { showUndo } from '../../store/useSnackbarStore';
 import { PersonEntry } from '../../data/mockPeople';
@@ -18,6 +20,7 @@ import { AmountText } from '../ui/AmountText';
 import { ICON_TILE, IconTile } from '../ui/Row';
 import { buildEditRoute, buildEntryActionOptions } from './entryActions';
 import { EntryActionsSheet } from './EntryActionsSheet';
+import { buildExpenseEditRoute, findLinkedExpense } from './linkedExpense';
 import { SurfaceCard } from './kit';
 import { EntryGroup, entryDayLabel, entryMeta, runningBalanceWords } from './personStats';
 
@@ -42,6 +45,12 @@ export function PersonTimeline({ groups, personId, todayKey }: PersonTimelinePro
     return n + g.items.length;
   }, ENTRANCE_OFFSET);
 
+  const links = useAccountsStore((s) => s.links);
+  const expenses = useExpensesStore((s) => s.expenses);
+  const linkedTo = (entry: PersonEntry) =>
+    findLinkedExpense(entry.id, personId, links, expenses);
+  const selectedIsLinked = !!selected && !!linkedTo(selected);
+
   function openEntry(entry: PersonEntry) {
     haptics.select();
     setSelected(entry);
@@ -49,11 +58,17 @@ export function PersonTimeline({ groups, personId, todayKey }: PersonTimelinePro
 
   function startEdit(entry: PersonEntry) {
     setSelected(null);
-    safePush(buildEditRoute(personId, entry.id));
+    const expense = linkedTo(entry);
+    safePush(expense ? buildExpenseEditRoute(expense.id) : buildEditRoute(personId, entry.id));
   }
 
   function confirmDelete(entry: PersonEntry) {
     setSelected(null);
+    const expense = linkedTo(entry);
+    if (expense) {
+      confirmMoveToBin(expense.id, expense.note);
+      return;
+    }
     useDialogStore.getState().show({
       title: t('people.entry.deleteTitle'),
       message: t('people.entry.deleteConfirm', { amount: formatAmount(entry.amount) }),
@@ -197,10 +212,16 @@ export function PersonTimeline({ groups, personId, todayKey }: PersonTimelinePro
           selected
             ? buildEntryActionOptions(
                 {
-                  edit: t('people.entry.edit'),
-                  editBody: t('people.entry.editBody'),
-                  delete: t('people.entry.delete'),
-                  deleteBody: t('people.entry.deleteBody'),
+                  edit: t(selectedIsLinked ? 'people.entry.editExpense' : 'people.entry.edit'),
+                  editBody: t(
+                    selectedIsLinked ? 'people.entry.editExpenseBody' : 'people.entry.editBody',
+                  ),
+                  delete: t(
+                    selectedIsLinked ? 'people.entry.deleteExpense' : 'people.entry.delete',
+                  ),
+                  deleteBody: t(
+                    selectedIsLinked ? 'people.entry.deleteExpenseBody' : 'people.entry.deleteBody',
+                  ),
                 },
                 { onEdit: () => startEdit(selected), onDelete: () => confirmDelete(selected) },
               )

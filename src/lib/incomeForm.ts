@@ -5,6 +5,7 @@ import {
   expenseAccountId,
   isUsableAccount,
 } from './accountBalance';
+import { payerPersonId } from './expensePayer';
 import type { IncomeItem } from './incomeTotals';
 
 export type EntryMode = 'expense' | 'income';
@@ -45,6 +46,13 @@ export function initialExpenseAccountId(
 ): string | undefined {
   if (!expenseId) return fallback;
   return expenseAccountId(expenseId, links, accounts) ?? fallback;
+}
+
+export function initialExpensePersonId(
+  expenseId: string | undefined,
+  links: ReadonlyMap<string, ExpenseLink>,
+): string | undefined {
+  return expenseId ? payerPersonId(links.get(expenseId)?.accountId) : undefined;
 }
 
 export function shouldLinkExpense(

@@ -12,6 +12,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 
 jest.mock('../db/repositories/expenses', () => ({}));
 jest.mock('../db/repositories/people', () => ({}));
+jest.mock('../db/repositories/accounts', () => ({}));
 
 const placeholders = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
 

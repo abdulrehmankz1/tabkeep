@@ -5,6 +5,7 @@ import { DEFAULT_CATEGORIES, resolveCategory } from '../../lib/categories';
 import { dateGroupFor, isoDateFor, formatDisplayTime } from '../../lib/dateGroup';
 import { database } from '../index';
 import Expense from '../models/Expense';
+import { writeWithExpenseLedger } from './expenseLedger';
 
 export interface NewExpenseInput {
   note: string;
@@ -84,7 +85,7 @@ export type UpdateExpenseInput = Pick<
 export async function updateExpense(id: string, input: UpdateExpenseInput): Promise<MockExpense> {
   assertPaisas(input.amount);
   let updated!: Expense;
-  await database.write(async () => {
+  await writeWithExpenseLedger(async () => {
     const record = await collection().find(id);
     updated = await record.update((e) => {
       e.amount = input.amount;
@@ -92,6 +93,7 @@ export async function updateExpense(id: string, input: UpdateExpenseInput): Prom
       e.note = input.note;
       e.occurredAt = input.occurredAt;
     });
+    return [id];
   });
   return toMockExpense(updated);
 }
@@ -113,38 +115,43 @@ export async function renameExpenseCategory(from: string, to: string): Promise<n
 }
 
 export async function moveExpenseToBin(id: string): Promise<void> {
-  await database.write(async () => {
+  await writeWithExpenseLedger(async () => {
     const record = await collection().find(id);
     await record.update((e) => {
       e.deletedAt = Date.now();
     });
+    return [id];
   });
 }
 
 export async function restoreExpense(id: string): Promise<void> {
-  await database.write(async () => {
+  await writeWithExpenseLedger(async () => {
     const record = await collection().find(id);
     await record.update((e) => {
       e.deletedAt = undefined;
     });
+    return [id];
   });
 }
 
 export async function permanentlyDeleteExpense(id: string): Promise<void> {
-  await database.write(async () => {
+  await writeWithExpenseLedger(async () => {
     const record = await collection().find(id);
     await record.destroyPermanently();
+    return [id];
   });
 }
 
 export async function purgeExpiredExpenses(): Promise<void> {
-  await database.write(async () => {
+  await writeWithExpenseLedger(async () => {
     const binned = await collection()
       .query(Q.where('deleted_at', Q.notEq(null)))
       .fetch();
     const expired = binned.filter((r) => r.deletedAt !== undefined && isExpiredInBin(r.deletedAt));
-    if (expired.length === 0) return;
+    if (expired.length === 0) return [];
+    const ids = expired.map((r) => r.id);
     await database.batch(...expired.map((r) => r.prepareDestroyPermanently()));
+    return ids;
   });
 }
 

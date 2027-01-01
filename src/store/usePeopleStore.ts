@@ -25,6 +25,7 @@ interface PeopleState {
   people: MockPerson[];
   hydrated: boolean;
   hydrate: () => Promise<void>;
+  reload: () => Promise<void>;
   addPerson: (name: string, phone?: string) => Promise<string>;
   updatePerson: (personId: string, patch: { name: string; phone?: string }) => Promise<void>;
   addEntry: (personId: string, entry: NewEntryInput) => Promise<void>;
@@ -47,13 +48,15 @@ export const usePeopleStore = create<PeopleState>((set, get) => ({
       } catch (error) {
         console.warn('[people] purge expired failed', error);
       }
-      const people = await fetchAllPeople();
-      set({ people });
+      await get().reload();
     } catch (error) {
       console.warn('[people] hydrate failed', error);
     } finally {
       set({ hydrated: true });
     }
+  },
+  reload: async () => {
+    set({ people: await fetchAllPeople() });
   },
   addPerson: async (name, phone) => {
     const person = await createPerson(name, phone);

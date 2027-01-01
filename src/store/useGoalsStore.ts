@@ -25,6 +25,7 @@ import {
 import { t } from '../i18n';
 import type { GoalEntryItem, GoalItem } from '../lib/goalProgress';
 import { showActionError } from '../lib/saveError';
+import { refreshPeopleForExpenses } from './expensePayerRefresh';
 import { useAccountsStore } from './useAccountsStore';
 import { useExpensesStore } from './useExpensesStore';
 import { showUndo } from './useSnackbarStore';
@@ -116,11 +117,18 @@ export const useGoalsStore = create<GoalsState>((set, get) => ({
     return result;
   },
   undoBought: async (goalId, expenseId) => {
+    const expenseIds = [
+      expenseId,
+      ...get()
+        .entries.filter((e) => e.goalId === goalId)
+        .map((e) => e.expenseId),
+    ].filter((id): id is string => !!id);
     await undoGoalBought(goalId, expenseId);
     await Promise.all([
       get().reload(),
       useExpensesStore.getState().hydrate(),
       useAccountsStore.getState().reload(),
+      refreshPeopleForExpenses(expenseIds),
     ]);
   },
   moveToBin: async (id) => {
