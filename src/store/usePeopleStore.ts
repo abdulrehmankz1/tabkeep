@@ -18,6 +18,7 @@ import {
 import { t } from '../i18n';
 import { BIN_RETENTION_DAYS } from '../lib/bin';
 import { showActionError } from '../lib/saveError';
+import { refreshEntryAccounts } from './entryAccounts';
 import { useDialogStore } from './useDialogStore';
 import { showUndo } from './useSnackbarStore';
 
@@ -36,6 +37,11 @@ interface PeopleState {
   restorePerson: (id: string) => Promise<void>;
   permanentlyDelete: (id: string) => Promise<void>;
   purgeExpiredBinItems: () => Promise<void>;
+}
+
+async function reloadWithAccounts(set: (state: Pick<PeopleState, 'people'>) => void) {
+  const [people] = await Promise.all([fetchAllPeople(), refreshEntryAccounts()]);
+  set({ people });
 }
 
 export const usePeopleStore = create<PeopleState>((set, get) => ({
@@ -69,19 +75,19 @@ export const usePeopleStore = create<PeopleState>((set, get) => ({
   },
   addEntry: async (personId, entry) => {
     await createEntry(personId, entry);
-    set({ people: await fetchAllPeople() });
+    await reloadWithAccounts(set);
   },
   updateEntry: async (personId, entryId, patch) => {
     await updateEntryRecord(personId, entryId, patch);
-    set({ people: await fetchAllPeople() });
+    await reloadWithAccounts(set);
   },
   deleteEntry: async (personId, entryId) => {
     await deleteEntryRecord(personId, entryId);
-    set({ people: await fetchAllPeople() });
+    await reloadWithAccounts(set);
   },
   restoreEntry: async (personId, entry) => {
     if (!(await restoreEntryRecord(personId, entry))) return;
-    set({ people: await fetchAllPeople() });
+    await reloadWithAccounts(set);
   },
   moveToBin: async (id) => {
     const target = get().people.find((e) => e.id === id);

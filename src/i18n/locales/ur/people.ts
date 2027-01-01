@@ -68,6 +68,8 @@ export default {
   'people.emptyTimeline.cta': 'Pehli entry add karein',
   'people.timeline.settled': 'Hisaab barabar',
   'people.timeline.balance': 'Balance {amount}',
+  'people.timeline.account.gave': '{name} se',
+  'people.timeline.account.received': '{name} mein',
   'people.timeline.a11yEntry': '{what} {amount}{note}, {group} {time} baje',
   'people.add.title': 'Person add karein',
   'people.add.name': 'Naam',

@@ -21,6 +21,7 @@ import { ICON_TILE, IconTile } from '../ui/Row';
 import { buildEditRoute, buildEntryActionOptions } from './entryActions';
 import { EntryActionsSheet } from './EntryActionsSheet';
 import { buildExpenseEditRoute, findLinkedExpense } from './linkedExpense';
+import { useEntryAccountNames } from './useEntryAccountNames';
 import { SurfaceCard } from './kit';
 import { EntryGroup, entryDayLabel, entryMeta, runningBalanceWords } from './personStats';
 
@@ -47,6 +48,7 @@ export function PersonTimeline({ groups, personId, todayKey }: PersonTimelinePro
 
   const links = useAccountsStore((s) => s.links);
   const expenses = useExpensesStore((s) => s.expenses);
+  const accountNames = useEntryAccountNames();
   const linkedTo = (entry: PersonEntry) =>
     findLinkedExpense(entry.id, personId, links, expenses);
   const selectedIsLinked = !!selected && !!linkedTo(selected);
@@ -112,6 +114,10 @@ export function PersonTimeline({ groups, personId, todayKey }: PersonTimelinePro
               const gave = entry.direction === 'gave';
               const directionLabel = gave ? t('people.gave') : t('people.got');
               const note = entry.note?.trim();
+              const accountName = accountNames.get(entry.id);
+              const accountLabel =
+                accountName &&
+                t(`people.timeline.account.${entry.direction}`, { name: accountName });
               const day = entryDayLabel(entry.date, todayKey, language);
               const balanceWords = runningBalanceWords(t, runningBalance);
               const balanceText =
@@ -134,7 +140,7 @@ export function PersonTimeline({ groups, personId, todayKey }: PersonTimelinePro
                     accessibilityLabel={`${t('people.timeline.a11yEntry', {
                       what: directionLabel,
                       amount: formatAmount(entry.amount),
-                      note: note ? `, ${note}` : '',
+                      note: [note, accountLabel].filter(Boolean).map((part) => `, ${part}`).join(''),
                       group: day,
                       time: entry.time,
                     })}. ${balanceWords}`}
@@ -163,6 +169,16 @@ export function PersonTimeline({ groups, personId, todayKey }: PersonTimelinePro
                       >
                         {entryMeta([note ? directionLabel : undefined, day, entry.time])}
                       </Text>
+                      {!!accountLabel && (
+                        <Text
+                          style={[textStyles.meta, { color: colors.textTertiary }]}
+                          numberOfLines={1}
+                          maxFontSizeMultiplier={maxFontScale.meta}
+                          testID={`entry-account-${entry.id}`}
+                        >
+                          {accountLabel}
+                        </Text>
+                      )}
                     </View>
                     <View style={styles.amtCol}>
                       <AmountText

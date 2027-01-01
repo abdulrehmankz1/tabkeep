@@ -3,6 +3,7 @@ import type { RawGoalEntryRecord, RawGoalRecord } from '../db/repositories/goals
 import type { RawIncomeRecord } from '../db/repositories/incomes';
 import type { RawLogSheetRecord } from '../db/repositories/logSheets';
 import type { ThemePreference } from '../store/useSettingsStore';
+import { isDeletedPersonMovement } from './backupMovements';
 import {
   type BackupExpenseRecord,
   type BackupPersonRecord,
@@ -232,7 +233,11 @@ export function financeForRestore(
   });
   return {
     accounts: payload.accounts.map((a) => ({ ...a, sortOrder: isInt(a.sortOrder) ? a.sortOrder : 0 })),
-    transfers: (payload.transfers ?? []).filter((t) => accountIds.has(t.fromAccountId) && accountIds.has(t.toAccountId)),
+    transfers: (payload.transfers ?? []).filter(
+      (t) =>
+        (accountIds.has(t.fromAccountId) && accountIds.has(t.toAccountId)) ||
+        isDeletedPersonMovement(t, accountIds),
+    ),
     expenseAccounts,
     incomes: (payload.incomes ?? []).filter((i) => accountIds.has(i.accountId)),
     goals: payload.goals ?? [],

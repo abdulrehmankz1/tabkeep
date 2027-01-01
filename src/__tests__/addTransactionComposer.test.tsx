@@ -36,6 +36,7 @@ jest.mock('react-native-reanimated', () => {
     withSequence: (...a: unknown[]) => a[a.length - 1],
   };
 });
+jest.mock('../db/index', () => ({ database: {}, getDatabaseSetupError: () => null }));
 jest.mock('../lib/navGuard', () => ({ safeBack: () => mockSafeBack(), safeReplace: jest.fn(), safePush: jest.fn() }));
 jest.mock('../lib/haptics', () => ({
   haptics: { tap: jest.fn(), select: jest.fn(), success: jest.fn(), warning: jest.fn() },

@@ -8,7 +8,7 @@
 | `incomes` | account_id, amount > 0, category, note, occurred_at, source, deleted_at | |
 | `goals` | name, icon, color, target_amount, target_date?, status, completed_at?, deleted_at | |
 | `goal_entries` | goal_id, account_id, kind deposit/withdraw/purchase, amount > 0, expense_id?, deleted_at | |
-| `transfers` | from_account_id, to_account_id, amount > 0, note, occurred_at, deleted_at | never Spent/Earned |
+| `transfers` | from_account_id, to_account_id, amount > 0, note, occurred_at, deleted_at | never Spent/Earned; a person entry with an account has a row whose id is the entry id and whose other side is `person:<id>`, kept matching the entry by every write and after every pull; cleared = `deleted_at` set |
 | `expense_accounts` | id = expense_id, expense_id, account_id, created_at | missing link = default account; `account_id` is `person:<id>` when a person paid, which also adds a `transactions` row with the expense's id; sync re-derives that row after every pull |
 
 The `expenses` table and every spending total are unchanged.
@@ -28,7 +28,7 @@ The core tables still use `pull_changes` / `push_changes`. The new tables use `p
 
 ## Backup
 
-Backup v3 adds optional `accounts`, `transfers`, `incomes`, `goals`, `goalEntries` and `incomeCategories`. Expense links go into each expense record as `accountId` / `accountLinkedAt`. Older backups still restore and leave the finance tables as they are. A backup that includes accounts replaces them by id.
+Backup v3 adds optional `accounts`, `transfers`, `incomes`, `goals`, `goalEntries` and `incomeCategories`. Expense links go into each expense record as `accountId` / `accountLinkedAt`. Older backups still restore and leave the finance tables as they are. A backup that includes accounts replaces them by id. A person entry carries its account as `accountId`; movements of deleted people stay in `transfers` with `person:deleted`.
 
 ## SQL steps (run by hand)
 

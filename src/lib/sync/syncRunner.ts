@@ -4,12 +4,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { DirtyRaw } from '@nozbe/watermelondb/RawRecord';
 
-import {
-  LedgerCandidates,
-  reconcileAffectedLedgers,
-} from '../../db/repositories/expenseLedger';
+import { MovementCandidates, reconcileEntryMovements } from '../../db/repositories/entryMovements';
+import { LedgerCandidates, reconcileAffectedLedgers } from '../../db/repositories/expenseLedger';
+import { findAllPresent } from '../../db/repositories/findPresent';
 import { ledgerCandidates } from './ledgerCandidates';
 import { hasRows, mapLocalToServer, mapServerToLocal, ServerChanges } from './mapping';
+import { movementCandidates } from './movementCandidates';
+import { noteSentDeletions, trackSyncRun } from './sentDeletions';
 import {
   CORE_TABLES,
   countTombstones,
@@ -136,16 +137,29 @@ async function dropLocallyDeleted(database: Database, changes: LocalChanges) {
   return changes;
 }
 
-async function keepRecreatedLinks(database: Database, changes: LocalChanges) {
-  const links = changes.expense_accounts;
-  const ids = links?.deleted ?? [];
-  if (ids.length === 0) return changes;
+async function recreatedIds(database: Database, table: SyncedTable, ids: string[]) {
+  if (ids.length === 0) return [];
   const recreated = await database
-    .get('expense_accounts')
+    .get(table)
     .query(Q.where('id', Q.oneOf(ids)), Q.where('_status', 'created'))
     .fetch();
-  const keep = new Set(recreated.map((r) => r.id));
-  links.deleted = ids.filter((id) => !keep.has(id));
+  return recreated.map((r) => r.id);
+}
+
+async function liveEntryIds(database: Database, changes: LocalChanges, ids: string[]) {
+  const gone = new Set(changes.transactions?.deleted ?? []);
+  const entries = await findAllPresent('transactions', ids);
+  return ids.filter((id) => entries.has(id) && !gone.has(id));
+}
+
+async function keepRecreatedLinks(database: Database, changes: LocalChanges) {
+  const { expense_accounts: links, transfers } = changes;
+  const movementIds = await liveEntryIds(database, changes, transfers?.deleted ?? []);
+  const keepLinks = new Set(await recreatedIds(database, 'expense_accounts', links?.deleted ?? []));
+  const keepMovements = new Set(await recreatedIds(database, 'transfers', movementIds));
+  if (links) links.deleted = (links.deleted ?? []).filter((id) => !keepLinks.has(id));
+  if (transfers)
+    transfers.deleted = (transfers.deleted ?? []).filter((id) => !keepMovements.has(id));
   return changes;
 }
 
@@ -231,12 +245,17 @@ async function pullFinance(
   return { changes: mapServerToLocal(data.changes, FINANCE_TABLES), timestamp: data.timestamp };
 }
 
-export async function runSync(database: Database, client: SyncClient): Promise<void> {
+export function runSync(database: Database, client: SyncClient): Promise<void> {
+  return trackSyncRun(() => syncOnce(database, client));
+}
+
+async function syncOnce(database: Database, client: SyncClient): Promise<void> {
   financeAvailable = true;
   let financeTimestamp: number | null = null;
   let pulled: LedgerCandidates = { expenseIds: [], entryIds: [] };
   let pushedDeletions: string[] = [];
-  let pulledLedgers: Promise<void> = Promise.resolve();
+  let moved: MovementCandidates = { entryIds: [], deletedEntryIds: [] };
+  let pulledLedgers: Promise<unknown> = Promise.resolve();
   try {
     await synchronize({
       database,
@@ -252,15 +271,20 @@ export async function runSync(database: Database, client: SyncClient): Promise<v
         const merged = { ...mapServerToLocal(data.changes, CORE_TABLES), ...finance.changes };
         const mapped = await reclassifyExisting(database, merged);
         pulled = await ledgerCandidates(database, mapped);
+        moved = movementCandidates(mapped);
         const kept = await keepRecreatedLinks(database, mapped);
         return { changes: await dropLocallyDeleted(database, kept), timestamp: data.timestamp };
       },
       onDidPullChanges: async () => {
-        pulledLedgers = reconcileAffectedLedgers(pulled, { linksSynced: financeAvailable });
+        pulledLedgers = Promise.all([
+          reconcileAffectedLedgers(pulled, { linksSynced: financeAvailable }),
+          reconcileEntryMovements(moved),
+        ]);
         pulledLedgers.catch(() => {});
       },
       pushChanges: async ({ changes }) => {
         pushedDeletions = (changes as LocalChanges).transactions?.deleted ?? [];
+        noteSentDeletions(pushedDeletions);
         const core = mapLocalToServer(changes, {}, CORE_TABLES);
         if (hasRows(core)) {
           const { error } = await client.rpc('push_changes', { changes: core });

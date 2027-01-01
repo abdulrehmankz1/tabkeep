@@ -1,4 +1,4 @@
-import { Model, Q } from '@nozbe/watermelondb';
+import { Q } from '@nozbe/watermelondb';
 import {
   payerLedgerFields,
   PayerLedgerFields,
@@ -11,6 +11,7 @@ import Expense from '../models/Expense';
 import ExpenseAccount from '../models/ExpenseAccount';
 import Person from '../models/Person';
 import Transaction from '../models/Transaction';
+import { findPresent } from './findPresent';
 
 interface LedgerTarget extends PayerLedgerFields {
   personId: string;
@@ -27,11 +28,6 @@ export interface LedgerCandidates {
 }
 
 const transactions = () => database.get<Transaction>('transactions');
-
-async function findPresent<M extends Model>(table: string, id: string): Promise<M | undefined> {
-  const [record] = await database.get<M>(table).query(Q.where('id', id)).fetch();
-  return record;
-}
 
 async function presentPersonId(personId: string | undefined): Promise<string | undefined> {
   return personId ? (await findPresent<Person>('people', personId))?.id : undefined;

@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { EntryAccountChip, useEntryAccountChoice } from '../src/components/accounts';
 import { DateTimeChips } from '../src/components/composer/DateTimeChips';
 import { NoteField } from '../src/components/composer/NoteField';
 import { PersonPickerSheet } from '../src/components/composer/PersonPickerSheet';
@@ -83,6 +84,7 @@ export default function AddTransaction() {
   const [entryDirection, setEntryDirection] = useState<'gave' | 'received'>(
     editDefaults?.direction ?? (direction === 'gave' ? 'gave' : 'received'),
   );
+  const account = useEntryAccountChoice(entryId);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saved, setSaved] = useState(false);
   const [baseBalance, setBaseBalance] = useState<number | null>(null);
@@ -122,6 +124,7 @@ export default function AddTransaction() {
           direction: isGave ? 'gave' : 'received',
           note: note.trim() || undefined,
           occurredAt: date.getTime(),
+          accountId: account.savedValue,
         });
       } else {
         await addEntry(person.id, {
@@ -129,6 +132,7 @@ export default function AddTransaction() {
           direction: isGave ? 'gave' : 'received',
           note: note.trim() || undefined,
           occurredAt: date,
+          accountId: account.savedValue,
         });
       }
       haptics.success();
@@ -330,7 +334,15 @@ export default function AddTransaction() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <DateTimeChips date={date} onChange={setDate} />
+        <DateTimeChips date={date} onChange={setDate}>
+          {account.available && (
+            <EntryAccountChip
+              direction={entryDirection}
+              value={account.accountId}
+              onChange={account.choose}
+            />
+          )}
+        </DateTimeChips>
 
         <NoteField
           ref={noteRef}

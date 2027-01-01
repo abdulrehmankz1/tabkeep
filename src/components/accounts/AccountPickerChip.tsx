@@ -7,6 +7,7 @@ import { useAccount, useDefaultAccountId } from '../../store/useAccountsStore';
 import { useResolvedTheme } from '../../theme';
 import { FieldChip } from '../composer/DateTimeChips';
 import { AccountPickerSheet } from './AccountPickerSheet';
+import { ClearAccountRow } from './ClearAccountRow';
 
 export interface AccountPickerChipProps {
   value: string | undefined;
@@ -16,6 +17,9 @@ export interface AccountPickerChipProps {
   onAddAccount?: () => void;
   disabled?: boolean;
   allowEmpty?: boolean;
+  describe?: (accountName: string) => string;
+  emptyLabel?: string;
+  clearOption?: { label: string; body?: string; onClear: () => void };
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -28,6 +32,9 @@ export function AccountPickerChip({
   onAddAccount,
   disabled,
   allowEmpty,
+  describe = (name) => name,
+  emptyLabel,
+  clearOption,
   style,
   testID = 'account-picker-chip',
 }: AccountPickerChipProps) {
@@ -36,7 +43,7 @@ export function AccountPickerChip({
   const defaultId = useDefaultAccountId();
   const account = useAccount(allowEmpty ? value : (value ?? defaultId));
   const [open, setOpen] = useState(false);
-  const label = account?.name ?? t('accounts.picker.choose');
+  const label = account ? describe(account.name) : (emptyLabel ?? t('accounts.picker.choose'));
   return (
     <>
       <FieldChip
@@ -65,6 +72,19 @@ export function AccountPickerChip({
                 onAddAccount();
               }
             : undefined
+        }
+        footer={
+          clearOption && (
+            <ClearAccountRow
+              label={clearOption.label}
+              body={clearOption.body}
+              selected={!value}
+              onPress={() => {
+                setOpen(false);
+                clearOption.onClear();
+              }}
+            />
+          )
         }
       />
     </>

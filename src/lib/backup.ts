@@ -20,6 +20,7 @@ import { flushLogSheetWrites, useLogSheetsStore } from '../store/useLogSheetsSto
 import { useIncomeCategoriesStore } from '../store/useIncomeCategoriesStore';
 import { usePeopleStore } from '../store/usePeopleStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { movementsForRestore, packMovements } from './backupMovements';
 import {
   BACKUP_VERSION,
   BackupPayload,
@@ -47,15 +48,16 @@ export async function createBackupPayload(): Promise<BackupPayload> {
       fetchAllIncomesRaw(),
       fetchAllGoalsRaw(),
     ]);
+  const packed = packMovements(people, transfers);
   return {
     version: BACKUP_VERSION,
     createdAt: new Date().toISOString(),
-    ...packPayers(expenses, people, expenseAccounts),
+    ...packPayers(expenses, packed.people, expenseAccounts),
     logSheets,
     customCategories: useCategoriesStore.getState().customs,
     categoriesSeeded: true,
     accounts,
-    transfers,
+    transfers: packed.transfers,
     incomes,
     goals: goalData.goals,
     goalEntries: goalData.goalEntries,
@@ -101,10 +103,22 @@ export async function importBackup(): Promise<'restored' | 'canceled'> {
       const created = data.expenses.length ? expenseOps.slice(-data.expenses.length) : [];
       const expenseIds = created.map((m) => m.id);
       const finance = financeForRestore(data, expenseIds);
-      const peopleOps = await prepareReplaceAllPeople(peopleForRestore(data, expenseIds));
-      const personIds = data.people.length
-        ? peopleOps.slice(-data.people.length).map((m) => m.id)
-        : [];
+      const people = peopleForRestore(data, expenseIds);
+      const peopleOps = await prepareReplaceAllPeople(people);
+      const entryCount = people.reduce((n, p) => n + p.entries.length, 0);
+      const newIds = peopleOps
+        .slice(peopleOps.length - entryCount - people.length)
+        .map((m) => m.id);
+      const entryIds = newIds.slice(0, entryCount);
+      const personIds = newIds.slice(entryCount);
+      const transfers = finance && [
+        ...movementsForRestore(
+          people,
+          { personIds, entryIds },
+          new Set(finance.accounts.map((a) => a.id)),
+        ),
+        ...finance.transfers,
+      ];
       const links = [
         ...payerLinksForRestore(data, expenseIds, personIds),
         ...(finance?.expenseAccounts ?? []),
@@ -113,9 +127,9 @@ export async function importBackup(): Promise<'restored' | 'canceled'> {
         ...expenseOps,
         ...peopleOps,
         ...(logSheets ? await prepareReplaceAllLogSheets(logSheets) : []),
-        ...(finance
+        ...(finance && transfers
           ? [
-              ...(await prepareReplaceAllAccounts(finance.accounts, finance.transfers)),
+              ...(await prepareReplaceAllAccounts(finance.accounts, transfers)),
               ...(await prepareReplaceAllIncomes(finance.incomes)),
               ...(await prepareReplaceAllGoals(finance.goals, finance.goalEntries)),
             ]

@@ -7,10 +7,12 @@ import { signedAmountLabel } from '../../lib/accountActivity';
 import type { AccountItem } from '../../lib/accountBalance';
 import { themedAccountColor } from '../../lib/accountMeta';
 import { dayLabelForIso, formatDisplayTime } from '../../lib/dateGroup';
+import { type EntryMovement, movementFromTransfer } from '../../lib/entryMovement';
 import { formatAmount } from '../../lib/money';
 import { safePush } from '../../lib/navGuard';
 import { useCategoryResolver } from '../../store/useCategoriesStore';
 import { useIncomeCategoryResolver } from '../../store/useIncomeCategoriesStore';
+import { usePeopleStore } from '../../store/usePeopleStore';
 import {
   controlHeight,
   maxFontScale,
@@ -22,6 +24,7 @@ import {
 } from '../../theme';
 import type { IconName } from '../icons';
 import { PressableScale } from '../motion/PressableScale';
+import { buildEditRoute } from '../people/entryActions';
 import { ActionButton } from '../ui/ActionButton';
 import { Card, useCardGutter } from '../ui/Card';
 import { GroupHeader } from '../ui/GroupHeader';
@@ -42,11 +45,29 @@ function useRowView(accounts: readonly AccountItem[]) {
   const light = useResolvedTheme() === 'light';
   const resolveExpense = useCategoryResolver();
   const resolveIncome = useIncomeCategoryResolver();
+  const people = usePeopleStore((s) => s.people);
   const accountName = (id?: string) =>
     accounts.find((a) => a.id === id)?.name ?? t('accounts.activity.deletedAccount');
   const timeOf = (entry: ActivityEntry<MockExpense>) =>
     entry.expense?.time || formatDisplayTime(new Date(entry.occurredAt));
   const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ');
+
+  const movementView = (
+    { entryId, personId }: EntryMovement,
+    entry: ActivityEntry<MockExpense>,
+  ): RowView => {
+    const person = people.find((p) => p.id === personId);
+    const editable = !person?.deletedAt && person?.entries.some((e) => e.id === entryId);
+    const gave = entry.kind === 'transferOut';
+    return {
+      title: t(`accounts.activity.${entry.kind}`, {
+        name: person?.name ?? t('expenses.payer.deleted'),
+      }),
+      meta: join(t(gave ? 'people.gave' : 'people.got'), entry.transfer?.note, timeOf(entry)),
+      icon: 'user',
+      onPress: editable ? () => safePush(buildEditRoute(personId, entryId)) : undefined,
+    };
+  };
 
   return (entry: ActivityEntry<MockExpense>): RowView => {
     const time = timeOf(entry);
@@ -72,13 +93,16 @@ function useRowView(accounts: readonly AccountItem[]) {
         };
       }
       case 'transferIn':
-      case 'transferOut':
+      case 'transferOut': {
+        const movement = entry.transfer && movementFromTransfer(entry.transfer);
+        if (movement) return movementView(movement, entry);
         return {
           title: t(`accounts.activity.${entry.kind}`, { name: accountName(entry.otherAccountId) }),
           meta: join(t('accounts.activity.transfer'), entry.transfer?.note, time),
           icon: 'transfer',
           onPress: () => safePush(`/transfer?id=${entry.id}`),
         };
+      }
       default: {
         const name = entry.goal?.name ?? t('accounts.activity.goal');
         return {
