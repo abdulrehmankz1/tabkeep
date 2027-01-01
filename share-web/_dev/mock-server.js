@@ -1,7 +1,12 @@
 // DEV ONLY mock. node _dev/mock-server.js [port]
-// Serves ../index.html, a dev config.js, and the get_shared_ledger RPC.
+// Serves ../index.html, a dev config.js, and the get_shared_ledger, get_entry_request and respond_entry_request RPCs.
 // Tokens: aaaa.. = ok, bbbb.. = revoked, cccc.. = removed, dddd.. = ok and grows on 2nd request,
 // eeee.. = edge cases (huge numbers, long notes, RTL), anything else = not_found.
+// Request tokens (#r=): aaaa.. = pending, they gave, bbbb.. = pending, you gave, cccc.. = cancelled, dddd.. = accepted,
+// eeee.. = expired, ffff.. = loads but answering fails with HTTP 500, 1111.. = rejected, 2222.. = markup and long text,
+// 3333.. = pending, replaces an accepted one, 4444.. = accepted, later replaced by accepted figures,
+// 5555.. = accepted, newer figures are waiting for an answer.
+// Answers are kept until the server restarts.
 const http = require('http'), fs = require('fs'), path = require('path');
 const port = +process.argv[2] || 8123;
 const root = path.join(__dirname, '..');
@@ -44,15 +49,44 @@ function respond(token) {
   if (c === 'z') return { ok: true, owner_name: null, person_name: 'Abdul', balance: 0, updated_at: now(), entries: [] };
   return { ok: false, reason: 'not_found' };
 }
+const answers = {};
+const REQUESTS = {
+  a: {}, b: { direction: 'received', note: null }, c: { status: 'cancelled' }, d: { status: 'accepted' },
+  e: { status: 'expired' }, f: {}, 1: { status: 'rejected' }, 3: { replaces_accepted: true },
+  4: { status: 'accepted', replaced: true }, 5: { status: 'accepted', replacement_pending: true },
+  2: { owner_name: '<img src=x onerror=alert(1)>', note: '<b>x</b> ' + 'Averyverylongword'.repeat(20), amount: 9007199254740991 },
+};
+function entryRequest(token) {
+  const preset = REQUESTS[token[0]];
+  if (!preset) return { ok: false, reason: 'not_found' };
+  if (preset.status === 'cancelled' || preset.status === 'expired') return { ok: true, status: preset.status };
+  return {
+    ok: true, request_id: '00000000-0000-4000-8000-000000000001', owner_name: 'Ahmed', status: 'pending', amount: 50000,
+    direction: 'gave', note: 'Food', occurred_at: now() - 2 * H, is_owner: false, replaces_accepted: false,
+    replaced: false, replacement_pending: false, ...preset,
+    ...(answers[token] ? { status: answers[token] } : {}),
+  };
+}
+function answerRequest(token, accept) {
+  const current = entryRequest(token);
+  if (current.status === 'pending') answers[token] = accept ? 'accepted' : 'rejected';
+  return entryRequest(token);
+}
+const RPCS = {
+  '/rest/v1/rpc/get_shared_ledger': b => respond(b.p_token || ''),
+  '/rest/v1/rpc/get_entry_request': b => entryRequest(b.p_token || ''),
+  '/rest/v1/rpc/respond_entry_request': b => (/^f/.test(b.p_token) ? null : answerRequest(b.p_token || '', b.p_accept)),
+};
 http.createServer((req, res) => {
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
   const u = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
-  if (u.pathname === '/rest/v1/rpc/get_shared_ledger') {
+  if (RPCS[u.pathname]) {
     let b = ''; req.on('data', d => b += d); req.on('end', () => {
-      let t = ''; try { t = JSON.parse(b).p_token || ''; } catch (e) {}
-      res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(respond(t)));
+      let args = {}; try { args = JSON.parse(b) || {}; } catch (e) {}
+      const out = RPCS[u.pathname](args);
+      res.writeHead(out ? 200 : 500, { ...cors, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(out));
     }); return;
   }
   if (u.pathname === '/_dev/add') {

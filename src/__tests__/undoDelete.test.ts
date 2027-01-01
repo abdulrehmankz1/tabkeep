@@ -123,6 +123,7 @@ describe('undo after delete', () => {
     await usePeopleStore.getState().restoreEntry(id, target);
     const entries = usePeopleStore.getState().people.find((p) => p.id === id)!.entries;
     expect(entries).toHaveLength(1);
+    expect(entries[0].id).toBe(target.id);
     const record = await database.get<Transaction>('transactions').find(entries[0].id);
     expect(record.createdAt.getTime()).toBe(createdBefore);
     expect(entries[0]).toMatchObject({ amount: 900, direction: 'gave', occurredAt: target.occurredAt });

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { MockPerson, PersonEntry } from '../data/mockPeople';
 import {
+  addIncomingEntryRecord,
   createEntry,
   createPerson,
   deleteEntryRecord,
@@ -17,6 +18,7 @@ import {
 } from '../db/repositories/people';
 import { t } from '../i18n';
 import { BIN_RETENTION_DAYS } from '../lib/bin';
+import type { EntrySnapshot } from '../lib/entryRequest';
 import { showActionError } from '../lib/saveError';
 import { useDialogStore } from './useDialogStore';
 import { showUndo } from './useSnackbarStore';
@@ -29,6 +31,7 @@ interface PeopleState {
   addPerson: (name: string, phone?: string) => Promise<string>;
   updatePerson: (personId: string, patch: { name: string; phone?: string }) => Promise<void>;
   addEntry: (personId: string, entry: NewEntryInput) => Promise<void>;
+  acceptIncomingEntry: (personId: string, requestId: string, snapshot: EntrySnapshot) => Promise<'added' | 'alreadyAdded'>;
   updateEntry: (personId: string, entryId: string, patch: EntryPatch) => Promise<void>;
   deleteEntry: (personId: string, entryId: string) => Promise<void>;
   restoreEntry: (personId: string, entry: PersonEntry) => Promise<void>;
@@ -70,6 +73,11 @@ export const usePeopleStore = create<PeopleState>((set, get) => ({
   addEntry: async (personId, entry) => {
     await createEntry(personId, entry);
     set({ people: await fetchAllPeople() });
+  },
+  acceptIncomingEntry: async (personId, requestId, snapshot) => {
+    const result = await addIncomingEntryRecord(personId, requestId, snapshot);
+    set({ people: await fetchAllPeople() });
+    return result;
   },
   updateEntry: async (personId, entryId, patch) => {
     await updateEntryRecord(personId, entryId, patch);

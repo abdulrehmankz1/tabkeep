@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-NavHdzLhYVRek6M9BiZ1I4C1TWNyEKsqGGPuMwGtves='; style-src 'unsafe-inline'; connect-src https://*.supabase.co http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-sonUGpFflhpkg8DvAXd5hL3RaBbc81xoNvwGBhkuxao='; style-src 'unsafe-inline'; connect-src https://*.supabase.co http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="color-scheme" content="dark light">
@@ -85,6 +85,22 @@ h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0
 .am{font-weight:700;font-size:15px;line-height:21px;overflow-wrap:anywhere}
 .am.recv{color:var(--owe)}.am.gave{color:var(--paid)}
 .run{font-weight:500;font-size:12px;line-height:17px;color:var(--faint);margin-top:2px;overflow-wrap:anywhere}
+.req{padding:16px}
+.req-top{display:flex;align-items:center;gap:12px}
+.req-amt{font-size:28px;font-weight:700;line-height:36px;letter-spacing:-.4px;overflow-wrap:anywhere}
+.req-who{font-weight:600;font-size:15px;line-height:21px;overflow-wrap:anywhere}
+.req.owe .badge{background:var(--owe-bg);color:var(--owe)}.req.owe .req-amt{color:var(--owe)}
+.req.theyowe .badge{background:var(--paid-bg);color:var(--paid)}.req.theyowe .req-amt{color:var(--paid)}
+.req p{margin:12px 0 0;color:var(--muted);overflow-wrap:anywhere}
+.req dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 16px}
+.req dt{color:var(--faint);font-weight:500}
+.req dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+.req-acts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.req-acts .btn{min-height:48px;font-size:15px}
+.req-acts .btn[disabled]{opacity:.55;cursor:default}
+.req-app{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:16px;font-size:15px;text-decoration:none}
+.req-app:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.req-hint{margin:10px 4px 0;text-align:center;color:var(--faint);font-size:13px;line-height:18px}
 .empty{text-align:center;color:var(--muted);padding:28px 16px;background:var(--card);border:1px solid var(--line);border-radius:16px;margin-top:8px}
 .big{padding:32px 20px;text-align:center}
 .big .ic{width:56px;height:56px;border-radius:50%;margin:0 auto;display:flex;align-items:center;justify-content:center;background:var(--card2);font-size:26px;line-height:1}
@@ -183,6 +199,34 @@ h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0
     <div id="list"></div>
   </main>
 
+  <main id="requestView" hidden>
+    <h1 id="reqTitle" dir="auto"></h1>
+    <section class="card req" id="reqCard">
+      <div class="req-top">
+        <span class="badge" id="reqIcon" aria-hidden="true"></span>
+        <div class="bal-txt">
+          <div class="req-who" id="reqWho" dir="auto"></div>
+          <div class="req-amt" id="reqAmount"></div>
+        </div>
+      </div>
+      <p id="reqExplain" dir="auto"></p>
+      <div class="divider"></div>
+      <dl>
+        <dt id="reqDateK"></dt><dd id="reqDate"></dd>
+        <dt id="reqNoteK"></dt><dd id="reqNote" dir="auto"></dd>
+      </dl>
+    </section>
+    <div class="notice" id="reqResult" role="status" aria-live="polite" hidden></div>
+    <div class="notice" id="reqNewer" dir="auto" hidden></div>
+    <div class="notice" id="reqReplaces" dir="auto" hidden></div>
+    <div class="req-acts" id="reqActions">
+      <button type="button" class="btn" id="reqReject"></button>
+      <button type="button" class="btn pri" id="reqAccept"></button>
+    </div>
+    <a class="btn req-app" id="reqOpenApp" rel="noreferrer"></a>
+    <div class="req-hint" id="reqHint"></div>
+  </main>
+
   <div class="foot" id="foot"></div>
 </div>
 <script src="config.js"></script>
@@ -218,7 +262,24 @@ h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0
       e_rm_t: 'This account is no longer available', e_rm_b: 'The owner removed it. Contact them if you have questions.',
       e_net: "Couldn't load. Retrying…",
       retry: 'Retry', last: 'Last', settledSub: 'Nothing to pay either way',
-      trunc: 'Showing recent entries only. The balance includes older entries.'
+      trunc: 'Showing recent entries only. The balance includes older entries.',
+      reqFoot: 'Entry request · TabKeep',
+      reqTitle: function (o) { return o + ' sent you an entry to confirm'; },
+      reqOwe: function (o) { return 'On this entry, you owe ' + o; },
+      reqTheyOwe: function (o) { return 'On this entry, ' + o + ' owes you'; },
+      reqGotWhy: function (o) { return o + ' says you received this money. It adds to what you owe ' + o + ', or reduces what ' + o + ' owes you.'; },
+      reqGaveWhy: function (o) { return o + ' says you gave this money. It reduces what you owe ' + o + ', or adds to what ' + o + ' owes you.'; },
+      reqDate: 'Date', reqNote: 'Note', reqAccept: 'Accept', reqReject: 'Reject', reqBusy: 'Sending your answer…',
+      reqFailed: "Your answer wasn't sent. Check your internet and try again.",
+      reqAccepted: 'This entry was accepted.', reqRejected: 'This entry was rejected.',
+      reqReplaces: 'The sender changed an entry that was accepted before. If you added the earlier one to your own account, delete it so it is not counted twice.',
+      reqReplaced: 'The sender has since sent new figures, and those were accepted. Use the newest link. If you added both to your own account, delete the earlier one so it is not counted twice.',
+      reqReplacementPending: 'The sender has since sent new figures that are waiting for an answer. Open the newest link to see them.',
+      reqOpen: 'Open in TabKeep',
+      reqHintPending: 'You can answer here without the app. Use TabKeep to also add it to your own account.',
+      reqHintAccepted: 'Have TabKeep? Open it to add this entry to your own account.',
+      e_rc_t: 'This request is no longer available', e_rc_b: 'The sender cancelled it, changed it or deleted the entry. Ask them to send it again.',
+      e_re_t: 'This request has expired', e_re_b: 'It was not answered in time. Ask the sender to send it again.'
     },
     ur: {
       loading: 'Load ho raha hai...',
@@ -244,7 +305,24 @@ h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0
       e_rm_t: 'Yeh hisaab ab maujood nahi', e_rm_b: 'Maalik ne isay hata diya hai. Sawal ho to un se rabta karein.',
       e_net: 'Load nahi hua. Dobara koshish ho rahi hai…',
       retry: 'Dobara koshish', last: 'Aakhri', settledSub: 'Kisi ka kuch baqi nahi',
-      trunc: 'Sirf haal ki entries dikh rahi hain. Hisaab mein purani entries bhi shamil hain.'
+      trunc: 'Sirf haal ki entries dikh rahi hain. Hisaab mein purani entries bhi shamil hain.',
+      reqFoot: 'Entry ki request · TabKeep',
+      reqTitle: function (o) { return o + ' ne aap ko ek entry tasdeeq ke liye bheji hai'; },
+      reqOwe: function (o) { return 'Is entry mein aap ne ' + o + ' ko dene hain'; },
+      reqTheyOwe: function (o) { return 'Is entry mein ' + o + ' ne aap ko dene hain'; },
+      reqGotWhy: function (o) { return o + ' ke mutabiq yeh paise aap ko mile. Is se aap ne ' + o + ' ko jo dene hain woh barhega, ya ' + o + ' ne jo aap ko dene hain woh kam hoga.'; },
+      reqGaveWhy: function (o) { return o + ' ke mutabiq yeh paise aap ne diye. Is se aap ne ' + o + ' ko jo dene hain woh kam hoga, ya ' + o + ' ne jo aap ko dene hain woh barhega.'; },
+      reqDate: 'Tareekh', reqNote: 'Note', reqAccept: 'Accept karein', reqReject: 'Reject karein', reqBusy: 'Aap ka jawab bheja ja raha hai…',
+      reqFailed: 'Aap ka jawab nahi gaya. Internet check karein aur dobara koshish karein.',
+      reqAccepted: 'Yeh entry accept ho chuki hai.', reqRejected: 'Yeh entry reject ho chuki hai.',
+      reqReplaces: 'Bhejne wale ne pehle accept ki gayi entry badli hai. Agar aap ne pehli entry apne hisaab mein add ki thi to usay delete karein, warna do dafa shumar hogi.',
+      reqReplaced: 'Bhejne wale ne baad mein nayi tafseel bheji, aur woh accept ho chuki hai. Sab se naya link use karein. Agar aap ne dono apne hisaab mein add ki hain to pehli delete karein, warna do dafa shumar hogi.',
+      reqReplacementPending: 'Bhejne wale ne baad mein nayi tafseel bheji hai jis ke jawab ka intezar hai. Dekhne ke liye sab se naya link kholein.',
+      reqOpen: 'TabKeep mein kholein',
+      reqHintPending: 'Aap app ke baghair yahin jawab de sakte hain. Apne hisaab mein shamil karne ke liye TabKeep use karein.',
+      reqHintAccepted: 'TabKeep hai? Yeh entry apne hisaab mein shamil karne ke liye app kholein.',
+      e_rc_t: 'Yeh request ab maujood nahi', e_rc_b: 'Bhejne wale ne isay cancel, tabdeel ya delete kar diya hai. Un se dobara bhejne ko kahein.',
+      e_re_t: 'Is request ka waqt khatam ho gaya', e_re_b: 'Waqt par jawab nahi diya gaya. Bhejne wale se dobara bhejne ko kahein.'
     }
   };
 
@@ -252,10 +330,11 @@ h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0
   try { if (localStorage.getItem('tk_lang') === 'ur') lang = 'ur'; } catch (e) {}
   var tx = function () { return T[lang]; };
 
-  var token = '';
+  var token = '', isRequest = false;
   try {
     var hp = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
-    token = (hp.get('t') || new URLSearchParams(location.search).get('t') || '').trim().toLowerCase();
+    isRequest = hp.has('r');
+    token = (isRequest ? hp.get('r') : hp.get('t') || new URLSearchParams(location.search).get('t') || '').trim().toLowerCase();
   } catch (e) {}
   var validToken = /^[0-9a-f]{48}$/.test(token);
   var sk = 'tk_' + token.slice(0, 12);
@@ -330,6 +409,7 @@ h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0
     $('loading').hidden = which !== 'loading';
     $('errorView').hidden = which !== 'error';
     $('ledger').hidden = which !== 'ledger';
+    $('requestView').hidden = which !== 'request';
   }
 
   function showError(kind) {
@@ -337,12 +417,14 @@ h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0
     var title, body, icon;
     if (kind === 'revoked') { title = t.e_rv_t(owner); body = t.e_rv_b; icon = '⛔'; }
     else if (kind === 'removed') { title = t.e_rm_t; body = t.e_rm_b; icon = '🗑'; }
+    else if (kind === 'cancelled') { title = t.e_rc_t; body = t.e_rc_b; icon = '🗑'; }
+    else if (kind === 'expired') { title = t.e_re_t; body = t.e_re_b; icon = '⌛'; }
     else { title = t.e_nf_t; body = t.e_nf_b; icon = '🔗'; }
     $('errIcon').textContent = icon;
     $('errTitle').textContent = title;
     $('errBody').textContent = body;
     state.errKind = kind;
-    $('errRetry').hidden = stopped || kind === 'not_found';
+    $('errRetry').hidden = stopped || isRequest || kind === 'not_found';
     showView('error');
     document.title = 'TabKeep';
   }
@@ -378,7 +460,7 @@ h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0
     $('langEn').setAttribute('aria-pressed', String(lang === 'en'));
     $('langUr').setAttribute('aria-pressed', String(lang === 'ur'));
     document.documentElement.lang = lang === 'ur' ? 'ur-Latn' : 'en';
-    $('foot').textContent = t.foot;
+    $('foot').textContent = isRequest ? t.reqFoot : t.foot;
     $('printBtn').textContent = t.print;
     $('histTitle').textContent = t.history;
     $('kRecv').textContent = t.recvK;
@@ -535,19 +617,17 @@ h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0
     timer = setTimeout(poll, ms);
   }
 
-  function poll() {
-    if (inFlight || stopped || document.hidden) return;
-    inFlight = true;
+  function rpc(name, body) {
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var to = setTimeout(function () { if (ctrl) ctrl.abort(); }, 12000);
-    fetch(String(CFG.SUPABASE_URL).replace(/\/+$/, '') + '/rest/v1/rpc/get_shared_ledger', {
+    return fetch(String(CFG.SUPABASE_URL).replace(/\/+$/, '') + '/rest/v1/rpc/' + name, {
       method: 'POST',
       headers: {
         'apikey': CFG.SUPABASE_KEY,
         'Authorization': 'Bearer ' + CFG.SUPABASE_KEY,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ p_token: token }),
+      body: JSON.stringify(body),
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
       signal: ctrl ? ctrl.signal : undefined
@@ -557,6 +637,20 @@ h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0
     }).then(function (j) {
       if (Array.isArray(j)) j = j[0];
       if (!j || typeof j !== 'object') throw new Error('bad');
+      return j;
+    }).finally(function () { clearTimeout(to); });
+  }
+
+  function showLoadFailure() {
+    $('loadingText').textContent = tx().e_net;
+    $('loadRetryWrap').hidden = false;
+  }
+  function retryDelay() { return Math.min(20000 * Math.pow(2, Math.min(failures - 1, 3)), 120000); }
+
+  function poll() {
+    if (inFlight || stopped || document.hidden) return;
+    inFlight = true;
+    rpc('get_shared_ledger', { p_token: token }).then(function (j) {
       if (j.ok === true && j.entries != null && !Array.isArray(j.entries)) throw new Error('bad');
       failures = 0; state.offline = false; state.lastOk = Date.now();
       $('loadRetryWrap').hidden = true;
@@ -571,18 +665,113 @@ h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0
       renderStatus();
     }).catch(function () {
       failures++; state.offline = true;
-      if (!state.data && $('loading').hidden === false) { $('loadingText').textContent = tx().e_net; $('loadRetryWrap').hidden = false; }
+      if (!state.data && $('loading').hidden === false) showLoadFailure();
       renderStatus();
-      schedule(Math.min(20000 * Math.pow(2, Math.min(failures - 1, 3)), 120000));
+      schedule(retryDelay());
     }).then(function () {
-      clearTimeout(to);
       inFlight = false;
     });
   }
 
+  var request = null, answering = false, answerFailed = false, answersSent = 0;
+
+  function isRequestData(j) {
+    return (j.direction === 'gave' || j.direction === 'received') && toBig(j.amount) > 0n
+      && /^(pending|accepted|rejected)$/.test(j.status);
+  }
+
+  function renderRequest() {
+    var t = tx(), r = request, owner = r.owner_name || t.owner, got = r.direction === 'gave';
+    var pending = r.status === 'pending', replaced = r.replaced === true;
+    document.title = (r.owner_name ? r.owner_name + ' - ' : '') + 'TabKeep';
+    $('reqTitle').textContent = t.reqTitle(owner);
+    $('reqCard').className = 'card req ' + (got ? 'owe' : 'theyowe');
+    setIcon($('reqIcon'), got ? 'in' : 'out');
+    $('reqWho').textContent = got ? t.reqOwe(owner) : t.reqTheyOwe(owner);
+    $('reqAmount').textContent = money(r.amount);
+    $('reqExplain').textContent = got ? t.reqGotWhy(owner) : t.reqGaveWhy(owner);
+    $('reqDateK').textContent = t.reqDate;
+    $('reqDate').textContent = dayLabel(r.occurred_at);
+    $('reqNoteK').textContent = t.reqNote;
+    $('reqNote').textContent = r.note || '';
+    $('reqNoteK').hidden = $('reqNote').hidden = !r.note;
+    var message = answering ? t.reqBusy : answerFailed && pending ? t.reqFailed
+      : r.status === 'accepted' ? t.reqAccepted : r.status === 'rejected' ? t.reqRejected : '';
+    $('reqResult').textContent = message;
+    $('reqResult').hidden = !message;
+    $('reqNewer').textContent = replaced ? t.reqReplaced : t.reqReplacementPending;
+    $('reqNewer').hidden = !replaced && r.replacement_pending !== true;
+    $('reqReplaces').textContent = t.reqReplaces;
+    $('reqReplaces').hidden = r.replaces_accepted !== true || replaced || r.status === 'rejected';
+    $('reqAccept').textContent = t.reqAccept;
+    $('reqReject').textContent = t.reqReject;
+    $('reqAccept').disabled = $('reqReject').disabled = answering;
+    $('reqActions').hidden = !pending;
+    $('reqOpenApp').textContent = t.reqOpen;
+    $('reqOpenApp').hidden = $('reqHint').hidden = answering || replaced || r.status === 'rejected';
+    $('reqHint').textContent = pending ? t.reqHintPending : t.reqHintAccepted;
+    showView('request');
+  }
+
+  function applyRequest(j) {
+    if (j.ok !== true) {
+      request = null;
+      showError('not_found');
+      return;
+    }
+    if (j.status === 'cancelled' || j.status === 'expired') {
+      request = null;
+      showError(j.status);
+      return;
+    }
+    if (!isRequestData(j)) throw new Error('bad');
+    request = j;
+    renderRequest();
+  }
+
+  function loadRequest() {
+    if (inFlight || answering || stopped || document.hidden) return;
+    inFlight = true;
+    var sentBefore = answersSent;
+    rpc('get_entry_request', { p_token: token }).then(function (j) {
+      if (answersSent !== sentBefore) return;
+      applyRequest(j);
+      failures = 0;
+      state.offline = false;
+      $('loadRetryWrap').hidden = true;
+    }).catch(function () {
+      failures++;
+      if (request) return;
+      state.offline = true;
+      if (!$('loading').hidden) showLoadFailure();
+      clearTimeout(timer);
+      timer = setTimeout(loadRequest, retryDelay());
+    }).then(function () {
+      inFlight = false;
+    });
+  }
+
+  function answerRequest(accept) {
+    if (answering || !request || request.status !== 'pending') return;
+    answering = true;
+    answersSent++;
+    answerFailed = false;
+    renderRequest();
+    rpc('respond_entry_request', { p_token: token, p_accept: accept }).then(function (j) {
+      answering = false;
+      applyRequest(j);
+    }).catch(function () {
+      answering = false;
+      answerFailed = true;
+      renderRequest();
+    });
+  }
+
+  var load = isRequest ? loadRequest : poll;
+
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { clearTimeout(timer); }
-    else { clearTimeout(timer); poll(); }
+    else { clearTimeout(timer); load(); }
   });
 
   function setLang(l) {
@@ -590,23 +779,30 @@ h1{font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.4px;margin:0
     try { localStorage.setItem('tk_lang', l); } catch (e) {}
     renderStatic();
     state.lastSig = '';
-    if (state.data) render(false);
+    if (request) renderRequest();
+    else if (state.data) render(false);
     else if (!$('errorView').hidden) showError(state.errKind);
   }
   $('langEn').addEventListener('click', function () { setLang('en'); });
   $('langUr').addEventListener('click', function () { setLang('ur'); });
   $('printBtn').addEventListener('click', function () { window.print(); });
-  function retryNow() { if (stopped) return; clearTimeout(timer); poll(); }
+  function retryNow() { if (stopped) return; clearTimeout(timer); load(); }
   $('retryBtn').addEventListener('click', retryNow);
   $('loadRetry').addEventListener('click', retryNow);
   $('errRetry').addEventListener('click', retryNow);
+  $('reqAccept').addEventListener('click', function () { answerRequest(true); });
+  $('reqReject').addEventListener('click', function () { answerRequest(false); });
+  window.addEventListener('hashchange', function () { location.reload(); });
 
-  setInterval(renderStatus, 1000);
+  if (!isRequest) setInterval(renderStatus, 1000);
 
   renderStatic();
   if (!validToken || !CFG.SUPABASE_URL) {
     showError('not_found');
     stopped = true;
+  } else if (isRequest) {
+    $('reqOpenApp').setAttribute('href', 'tabkeep://entry-request?token=' + token);
+    loadRequest();
   } else {
     loadSeen();
     poll();

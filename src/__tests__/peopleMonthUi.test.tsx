@@ -54,7 +54,10 @@ jest.mock('../components/skeleton/useScreenStatus', () => ({
 }));
 jest.mock('../lib/personStatementPdf', () => ({ sharePersonStatementPdf: jest.fn() }));
 jest.mock('../lib/shareFile', () => ({ shareImageFile: jest.fn(), showShareError: jest.fn() }));
-jest.mock('../store/useProfileStore', () => ({ useProfile: () => ({ name: 'Owner' }) }));
+jest.mock('../store/useProfileStore', () => ({
+  useProfile: () => ({ name: 'Owner' }),
+  useProfileStore: (select: (s: { name: string }) => unknown) => select({ name: 'Owner' }),
+}));
 jest.mock('../store/useShareStore', () => {
   const state = {
     shares: {},

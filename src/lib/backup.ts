@@ -12,7 +12,11 @@ import { fetchAllExpensesRawWithIds, prepareReplaceAllExpenses } from '../db/rep
 import { fetchAllGoalsRaw, prepareReplaceAllGoals } from '../db/repositories/goals';
 import { fetchAllIncomesRaw, prepareReplaceAllIncomes } from '../db/repositories/incomes';
 import { fetchAllLogSheetsRaw, prepareReplaceAllLogSheets } from '../db/repositories/logSheets';
-import { fetchAllPeopleRawWithIds, prepareReplaceAllPeople } from '../db/repositories/people';
+import {
+  fetchAllPeopleRawWithIds,
+  prepareReplaceAllPeople,
+  snapshotEntries,
+} from '../db/repositories/people';
 import { hydrateFinance } from '../store/financeHydration';
 import { useCategoriesStore } from '../store/useCategoriesStore';
 import { useExpensesStore } from '../store/useExpensesStore';
@@ -97,32 +101,38 @@ export async function importBackup(): Promise<'restored' | 'canceled'> {
   try {
     // One write + one batch so a failure leaves the existing data untouched.
     await database.write(async () => {
-      const expenseOps = await prepareReplaceAllExpenses(data.expenses);
-      const created = data.expenses.length ? expenseOps.slice(-data.expenses.length) : [];
-      const expenseIds = created.map((m) => m.id);
-      const finance = financeForRestore(data, expenseIds);
-      const peopleOps = await prepareReplaceAllPeople(peopleForRestore(data, expenseIds));
-      const personIds = data.people.length
-        ? peopleOps.slice(-data.people.length).map((m) => m.id)
-        : [];
-      const links = [
-        ...payerLinksForRestore(data, expenseIds, personIds),
-        ...(finance?.expenseAccounts ?? []),
-      ];
-      const ops = [
-        ...expenseOps,
-        ...peopleOps,
-        ...(logSheets ? await prepareReplaceAllLogSheets(logSheets) : []),
-        ...(finance
-          ? [
-              ...(await prepareReplaceAllAccounts(finance.accounts, finance.transfers)),
-              ...(await prepareReplaceAllIncomes(finance.incomes)),
-              ...(await prepareReplaceAllGoals(finance.goals, finance.goalEntries)),
-            ]
-          : []),
-        ...(finance || links.length ? await prepareReplaceExpenseLinks(links) : []),
-      ];
-      await database.batch(ops);
+      const undoEntryChanges = await snapshotEntries();
+      try {
+        const expenseOps = await prepareReplaceAllExpenses(data.expenses);
+        const created = data.expenses.length ? expenseOps.slice(-data.expenses.length) : [];
+        const expenseIds = created.map((m) => m.id);
+        const finance = financeForRestore(data, expenseIds);
+        const peopleOps = await prepareReplaceAllPeople(peopleForRestore(data, expenseIds));
+        const personIds = data.people.length
+          ? peopleOps.slice(-data.people.length).map((m) => m.id)
+          : [];
+        const links = [
+          ...payerLinksForRestore(data, expenseIds, personIds),
+          ...(finance?.expenseAccounts ?? []),
+        ];
+        const ops = [
+          ...expenseOps,
+          ...peopleOps,
+          ...(logSheets ? await prepareReplaceAllLogSheets(logSheets) : []),
+          ...(finance
+            ? [
+                ...(await prepareReplaceAllAccounts(finance.accounts, finance.transfers)),
+                ...(await prepareReplaceAllIncomes(finance.incomes)),
+                ...(await prepareReplaceAllGoals(finance.goals, finance.goalEntries)),
+              ]
+            : []),
+          ...(finance || links.length ? await prepareReplaceExpenseLinks(links) : []),
+        ];
+        await database.batch(ops);
+      } catch (error) {
+        undoEntryChanges();
+        throw error;
+      }
     });
     useSettingsStore.setState({
       currencyCode: data.settings.currencyCode,

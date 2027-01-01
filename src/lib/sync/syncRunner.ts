@@ -11,12 +11,18 @@ import {
 import { ledgerCandidates } from './ledgerCandidates';
 import { hasRows, mapLocalToServer, mapServerToLocal, ServerChanges } from './mapping';
 import {
+  beginPulledDeletions,
   CORE_TABLES,
   countTombstones,
   emptyTombstones,
+  endPulledDeletions,
   FINANCE_TABLES,
   flushTombstones,
+  forgetRevived,
+  forgetTombstones,
+  loadRevived,
   loadTombstones,
+  revivalCount,
   saveTombstones,
   SYNCED_TABLES,
   SyncedTable,
@@ -120,8 +126,23 @@ async function reclassifyExisting(database: Database, changes: LocalChanges) {
   return changes;
 }
 
-async function dropLocallyDeleted(database: Database, changes: LocalChanges) {
+async function forgetLiveTombstones(database: Database): Promise<void> {
   await flushTombstones();
+  const stored = await loadTombstones(database);
+  const live: Record<string, string[]> = {};
+  for (const table of SYNCED_TABLES) {
+    if (stored[table].length === 0) continue;
+    const present = await database
+      .get(table)
+      .query(Q.where('id', Q.oneOf(stored[table])))
+      .fetch();
+    live[table] = present.map((r) => r.id);
+  }
+  await forgetTombstones(database, live);
+}
+
+async function dropLocallyDeleted(database: Database, changes: LocalChanges) {
+  await forgetLiveTombstones(database);
   const stored = await loadTombstones(database);
   for (const table of Object.keys(changes) as SyncedTable[]) {
     if (stored[table].length === 0) continue;
@@ -134,6 +155,40 @@ async function dropLocallyDeleted(database: Database, changes: LocalChanges) {
     );
   }
   return changes;
+}
+
+async function dropRevived(database: Database, changes: LocalChanges) {
+  const marked = await loadRevived(database);
+  for (const table of Object.keys(changes) as SyncedTable[]) {
+    const deleted = changes[table].deleted ?? [];
+    const markedIds = new Set(marked[table]);
+    const candidates = deleted.filter((id) => markedIds.has(id));
+    if (candidates.length === 0) continue;
+    const unpushed = await database
+      .get(table)
+      .query(Q.where('id', Q.oneOf(candidates)), Q.where('_status', Q.notEq('synced')))
+      .fetch();
+    const revived = new Set(unpushed.map((r) => r.id));
+    changes[table].deleted = deleted.filter((id) => !revived.has(id));
+  }
+  return changes;
+}
+
+async function revivedDuringPush(
+  database: Database,
+  changes: LocalChanges,
+): Promise<Record<string, string[]>> {
+  const out: Record<string, string[]> = {};
+  for (const table of Object.keys(changes) as SyncedTable[]) {
+    const deleted = changes[table].deleted ?? [];
+    if (deleted.length === 0) continue;
+    const live = await database
+      .get(table)
+      .query(Q.where('id', Q.oneOf(deleted)))
+      .fetch();
+    if (live.length > 0) out[table] = live.map((r) => r.id);
+  }
+  return out;
 }
 
 async function keepRecreatedLinks(database: Database, changes: LocalChanges) {
@@ -162,6 +217,23 @@ function idsOf(changes: ServerChanges): Record<string, string[]> {
     if (ids.length) out[table] = ids;
   }
   return out;
+}
+
+function savedIdsOf(changes: ServerChanges): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(changes).map(([table, c]) => [
+      table,
+      [...c.created, ...c.updated].map((r: DirtyRaw) => r.id as string),
+    ]),
+  );
+}
+
+function deletedIdsOf(
+  changes: Record<string, { deleted?: string[] }>,
+): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(changes).map(([table, c]) => [table, [...(c.deleted ?? [])]]),
+  );
 }
 
 async function pushFinance(client: SyncClient, payload: ServerChanges): Promise<boolean> {
@@ -250,16 +322,20 @@ export async function runSync(database: Database, client: SyncClient): Promise<v
         const finance = await pullFinance(database, client);
         financeTimestamp = finance.timestamp;
         const merged = { ...mapServerToLocal(data.changes, CORE_TABLES), ...finance.changes };
+        await beginPulledDeletions(database, deletedIdsOf(merged));
         const mapped = await reclassifyExisting(database, merged);
         pulled = await ledgerCandidates(database, mapped);
         const kept = await keepRecreatedLinks(database, mapped);
-        return { changes: await dropLocallyDeleted(database, kept), timestamp: data.timestamp };
+        const live = await dropRevived(database, await dropLocallyDeleted(database, kept));
+        return { changes: live, timestamp: data.timestamp };
       },
       onDidPullChanges: async () => {
+        endPulledDeletions();
         pulledLedgers = reconcileAffectedLedgers(pulled, { linksSynced: financeAvailable });
         pulledLedgers.catch(() => {});
       },
       pushChanges: async ({ changes }) => {
+        const revivalsAtPush = revivalCount();
         pushedDeletions = (changes as LocalChanges).transactions?.deleted ?? [];
         const core = mapLocalToServer(changes, {}, CORE_TABLES);
         if (hasRows(core)) {
@@ -267,8 +343,14 @@ export async function runSync(database: Database, client: SyncClient): Promise<v
           if (error) throw toSyncError(error);
         }
         const finance = mapLocalToServer(changes, {}, FINANCE_TABLES);
-        if (!hasRows(finance) || (await pushFinance(client, finance))) return {};
-        return { experimentalRejectedIds: idsOf(finance) };
+        const financePushed = !hasRows(finance) || (await pushFinance(client, finance));
+        const sent = financePushed ? { ...core, ...finance } : core;
+        await forgetTombstones(database, deletedIdsOf(sent));
+        await forgetRevived(database, savedIdsOf(sent), revivalsAtPush);
+        const revived = await revivedDuringPush(database, changes);
+        return {
+          experimentalRejectedIds: financePushed ? revived : { ...revived, ...idsOf(finance) },
+        };
       },
     });
     await pulledLedgers;
@@ -281,6 +363,8 @@ export async function runSync(database: Database, client: SyncClient): Promise<v
     await pushTombstones(database, client);
   } catch (error) {
     throw toSyncError(error);
+  } finally {
+    endPulledDeletions();
   }
 }
 

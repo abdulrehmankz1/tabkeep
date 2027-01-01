@@ -1,11 +1,14 @@
 import { Model, Q } from '@nozbe/watermelondb';
+import randomId from '@nozbe/watermelondb/utils/common/randomId';
 import { MockPerson, PersonEntry } from '../../data/mockPeople';
 import { isExpiredInBin } from '../../lib/bin';
 import { formatDisplayTime, isoDateFor } from '../../lib/dateGroup';
-import { forgetTombstone } from '../../lib/sync/tombstones';
+import { incomingEntryId } from '../../lib/incomingEntryId';
+import { forgetTombstone, markRevived } from '../../lib/sync/tombstones';
 import { database } from '../index';
 import Person from '../models/Person';
 import Transaction from '../models/Transaction';
+import { upsertOps } from './upsert';
 
 export interface NewEntryInput {
   amount: number; // integer paisas
@@ -15,6 +18,7 @@ export interface NewEntryInput {
 }
 
 export interface RawEntryRecord {
+  id?: string;
   amount: number;
   direction: 'gave' | 'received';
   note?: string;
@@ -30,7 +34,7 @@ export interface RawPersonRecord {
   entries: RawEntryRecord[];
 }
 
-export type RestorableEntryRecord = RawEntryRecord & { id?: string };
+export type RestorableEntryRecord = RawEntryRecord;
 export type RestorablePersonRecord = Omit<RawPersonRecord, 'entries'> & {
   entries: RestorableEntryRecord[];
 };
@@ -199,6 +203,11 @@ export async function deleteEntryRecord(personId: string, entryId: string): Prom
   });
 }
 
+function reviveEntry(entry: Transaction, write: (t: Transaction) => void = () => {}): Promise<Transaction> {
+  entry._raw._status = 'created';
+  return entry.update(write);
+}
+
 export interface RestorableEntry {
   id: string;
   amount: number;
@@ -209,7 +218,6 @@ export interface RestorableEntry {
 
 export async function restoreEntryRecord(personId: string, entry: RestorableEntry): Promise<boolean> {
   let restored = false;
-  let undeleted = false;
   await database.write(async () => {
     let person: Person;
     try {
@@ -226,15 +234,15 @@ export async function restoreEntryRecord(personId: string, entry: RestorableEntr
     }
     if (existing && existing.personId !== personId) return;
     if (existing && existing._raw._status !== 'deleted') return;
+    await markRevived(database, 'transactions', [entry.id]);
     if (existing) {
-      existing._raw._status = 'updated';
-      await existing.update(() => {});
+      await reviveEntry(existing);
       restored = true;
-      undeleted = true;
       return;
     }
     assertPaisas(entry.amount);
     await transactions().create((t) => {
+      t._raw.id = entry.id;
       t.personId = personId;
       t.amount = entry.amount;
       t.direction = entry.direction;
@@ -244,9 +252,67 @@ export async function restoreEntryRecord(personId: string, entry: RestorableEntr
     });
     restored = true;
   });
-  if (restored) deletedEntryCreatedAt.delete(entry.id);
-  if (undeleted) await forgetTombstone(database, 'transactions', entry.id);
-  return restored;
+  if (!restored) return false;
+  deletedEntryCreatedAt.delete(entry.id);
+  await forgetTombstone(database, 'transactions', entry.id);
+  return true;
+}
+
+export interface IncomingEntryInput {
+  amount: number;
+  direction: 'gave' | 'received';
+  note?: string;
+  occurredAt: number;
+}
+
+export { incomingEntryId };
+
+export async function addIncomingEntryRecord(
+  personId: string,
+  requestId: string,
+  input: IncomingEntryInput,
+): Promise<'added' | 'alreadyAdded'> {
+  if (!requestId) throw new Error('Request id is required.');
+  validatePatch(input);
+  const id = incomingEntryId(requestId);
+  let added = false;
+  await database.write(async () => {
+    const [existing] = await transactions().query(Q.where('id', id)).fetch();
+    if (existing) return;
+    const person = await people().find(personId);
+    if (person.deletedAt !== undefined) throw new Error('Person is in the bin.');
+    const write = (t: Transaction) => {
+      t.personId = personId;
+      t.amount = input.amount;
+      t.direction = input.direction;
+      t.note = input.note?.trim() || undefined;
+      t.occurredAt = new Date(input.occurredAt);
+      t.createdAt = new Date();
+    };
+    await markRevived(database, 'transactions', [id]);
+    const deleted = await findDeletedEntry(id);
+    if (deleted) {
+      await reviveEntry(deleted, write);
+    } else {
+      await transactions().create((t) => {
+        t._raw.id = id;
+        write(t);
+      });
+    }
+    added = true;
+  });
+  if (!added) return 'alreadyAdded';
+  await forgetTombstone(database, 'transactions', id);
+  return 'added';
+}
+
+async function findDeletedEntry(id: string): Promise<Transaction | undefined> {
+  try {
+    const record = await transactions().find(id);
+    return record._raw._status === 'deleted' ? record : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function movePersonToBin(id: string): Promise<void> {
@@ -330,37 +396,79 @@ export async function fetchAllPeopleRaw(): Promise<RawPersonRecord[]> {
   }));
 }
 
+export async function snapshotEntries(): Promise<() => void> {
+  const [live, deleted] = await Promise.all([transactions().query().fetch(), findDeletedEntries()]);
+  const entries = [...live, ...deleted];
+  const raws = entries.map((entry) => ({ ...entry._raw }));
+  return () =>
+    entries.forEach((entry, i) => {
+      Object.assign(entry._raw, raws[i]);
+      entry._preparedState = null;
+    });
+}
+
+const REUSABLE_ENTRY_ID = /^[\w-]{1,200}$/;
+
+interface EntryToRestore {
+  id: string;
+  personId: string;
+  entry: RawEntryRecord;
+}
+
+function entriesToRestore(records: RestorablePersonRecord[], personIds: string[]): EntryToRestore[] {
+  const used = new Set<string>();
+  return records.flatMap((person, i) =>
+    person.entries.map((entry) => {
+      const reusable = !!entry.id && REUSABLE_ENTRY_ID.test(entry.id) && !used.has(entry.id);
+      const id = reusable ? entry.id! : randomId();
+      used.add(id);
+      return { id, personId: personIds[i], entry };
+    }),
+  );
+}
+
+async function findDeletedEntries(): Promise<Transaction[]> {
+  const ids = await database.adapter.getDeletedRecords('transactions');
+  return Promise.all(ids.map((id) => transactions().find(id)));
+}
+
 // Prepared ops that wipe and recreate all people and entries, people last; run inside a database.write via database.batch.
 export async function prepareReplaceAllPeople(records: RestorablePersonRecord[]): Promise<Model[]> {
-  const [existingPeople, existingEntries] = await Promise.all([
+  const personIds = records.map(() => randomId());
+  const newEntries = entriesToRestore(records, personIds);
+  const reusedIds = newEntries.filter((e) => e.id === e.entry.id).map((e) => e.id);
+  await markRevived(database, 'transactions', reusedIds);
+  const reused = new Set(reusedIds);
+  const [existingPeople, existingEntries, allDeletedEntries] = await Promise.all([
     people().query().fetch(),
     transactions().query().fetch(),
+    findDeletedEntries(),
   ]);
-  const newPeople = records.map((input) =>
+  const deletedEntries = allDeletedEntries.filter((entry) => reused.has(entry.id));
+  const allColumns = transactions().schema.columnArray.map((column) => column.name).join(',');
+  const newPeople = records.map((input, i) =>
     people().prepareCreate((p) => {
+      p._raw.id = personIds[i];
       p.name = input.name;
       p.phone = input.phone;
       p.createdAt = new Date(input.createdAt);
       p.deletedAt = input.deletedAt;
     }),
   );
-  const newEntries = records.flatMap((input, i) =>
-    input.entries.map((entry) =>
-      transactions().prepareCreate((t) => {
-        if (entry.id) t._raw.id = entry.id;
-        t.personId = newPeople[i].id;
-        t.amount = entry.amount;
-        t.direction = entry.direction;
-        t.note = entry.note;
-        t.occurredAt = new Date(entry.occurredAt);
-        t.createdAt = new Date(entry.createdAt);
-      }),
-    ),
-  );
+  deletedEntries.forEach((entry) => {
+    entry._raw._status = 'created';
+  });
   return [
     ...existingPeople.map((r) => r.prepareDestroyPermanently()),
-    ...existingEntries.map((r) => r.prepareDestroyPermanently()),
-    ...newEntries,
+    ...upsertOps(transactions(), [...existingEntries, ...deletedEntries], newEntries, (t, { personId, entry }) => {
+      t.personId = personId;
+      t.amount = entry.amount;
+      t.direction = entry.direction;
+      t.note = entry.note;
+      t.occurredAt = new Date(entry.occurredAt);
+      t.createdAt = new Date(entry.createdAt);
+      t._raw._changed = allColumns;
+    }),
     ...newPeople,
   ];
 }
