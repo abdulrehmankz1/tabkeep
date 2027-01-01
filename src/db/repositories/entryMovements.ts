@@ -132,12 +132,12 @@ export async function planMovementUpdate(
 
 export async function planMovementRestore(
   entryId: string,
-  rememberedAccountId: string | undefined,
+  remembered: { accountId?: string } | undefined,
 ): Promise<MovementPlan> {
   const record = await findMovement(entryId);
   if (record) return { prepare: (entry) => prepareMatch(record, entry), recreates: false };
   const deleted = await findDeletedRecord<Transfer>('transfers', entryId);
-  const accountId = rememberedAccountId ?? movementAccountId(deleted);
+  const accountId = remembered ? remembered.accountId : movementAccountId(deleted);
   return accountId ? planMovementRecreate(entryId, accountId) : NO_MOVEMENT;
 }
 

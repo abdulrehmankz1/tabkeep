@@ -125,8 +125,23 @@ async function reclassifyExisting(database: Database, changes: LocalChanges) {
   return changes;
 }
 
-async function dropLocallyDeleted(database: Database, changes: LocalChanges) {
+async function forgetLiveTombstones(database: Database): Promise<void> {
   await flushTombstones();
+  const stored = await loadTombstones(database);
+  const live: Record<string, string[]> = {};
+  for (const table of SYNCED_TABLES) {
+    if (stored[table].length === 0) continue;
+    const present = await database
+      .get(table)
+      .query(Q.where('id', Q.oneOf(stored[table])))
+      .fetch();
+    live[table] = present.map((r) => r.id);
+  }
+  await forgetTombstones(database, live);
+}
+
+async function dropLocallyDeleted(database: Database, changes: LocalChanges) {
+  await forgetLiveTombstones(database);
   const stored = await loadTombstones(database);
   for (const table of Object.keys(changes) as SyncedTable[]) {
     if (stored[table].length === 0) continue;

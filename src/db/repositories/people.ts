@@ -261,7 +261,7 @@ export async function restoreEntryRecord(personId: string, entry: RestorableEntr
     if (!deleted) assertPaisas(entry.amount);
     const remembered = deletedEntries.get(entry.id);
     const prepareEntry = await planReuseId<Transaction>('transactions', entry.id);
-    const movement = await planMovementRestore(entry.id, remembered?.accountId);
+    const movement = await planMovementRestore(entry.id, remembered);
     const record = prepareEntry((t) => {
       if (deleted) return;
       t.personId = personId;

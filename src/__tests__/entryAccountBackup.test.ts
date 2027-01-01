@@ -392,3 +392,50 @@ describe('restoring while a sync is uploading', () => {
     await expectBackedUpFigures();
   });
 });
+
+it('still receives edits from another phone when the sync after a restore was cut off', async () => {
+  await backUp();
+  await people().permanentlyDelete(person().id);
+  await importBackup();
+  const rpc = server.rpc.bind(server);
+  let pushes = 0;
+  const spy = jest.spyOn(server, 'rpc').mockImplementation(async (called, args) => {
+    if (called === 'push_changes' && ++pushes === 2) throw new Error('Network request failed');
+    return rpc(called, args);
+  });
+  await syncNow();
+  expect(pushes).toBe(2);
+  spy.mockRestore();
+  for (const table of ['transactions', 'transfers'])
+    Object.assign(server.tables.get(table)!.get(gaveId)!, {
+      amount: 77_000,
+      _upd: ++server.clock,
+      _del: null,
+    });
+  server.clock += 10_000;
+  await settle();
+  expect(person().entries.find((e) => e.id === gaveId)?.amount).toBe(77_000);
+  expect(balance(CASH)).toBe(-77_000);
+  expect(server.live('transactions').find((r) => r.id === gaveId)?.amount).toBe(77_000);
+});
+
+it('undo does not bring back an account the entry no longer had', async () => {
+  const request = '22222222-2222-4333-8444-555555555555';
+  const id = incomingEntryId(request);
+  const snapshot = { amount: 800, direction: 'gave' as const, note: 'Tea', occurredAt: WHEN.getTime() };
+  const accept = () => people().acceptIncomingEntry(person().id, request, snapshot);
+  const entry = () => person().entries.find((e) => e.id === id)!;
+  await accept();
+  await people().updateEntry(person().id, id, { ...snapshot, accountId: bank });
+  expect(balance(bank)).toBe(-800);
+  await people().deleteEntry(person().id, id);
+  await accept();
+  const copy = entry();
+  await people().deleteEntry(person().id, id);
+  await people().restoreEntry(person().id, copy);
+  await reload();
+  expect(entry()).toBeDefined();
+  expect([balance(bank), accountOf(id)]).toEqual([0, undefined]);
+  await settle();
+  expect(balance(bank)).toBe(0);
+});
