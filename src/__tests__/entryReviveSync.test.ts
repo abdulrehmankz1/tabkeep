@@ -376,3 +376,66 @@ describe('restoring a backup', () => {
     await expectOnlyBackedUpEntry();
   });
 });
+
+describe('sync cut off or overtaken', () => {
+  const id = incomingEntryId(REQUEST);
+
+  async function syncedEntry() {
+    const zain = await store().addPerson('Zain');
+    await store().acceptIncomingEntry(zain, REQUEST, figures);
+    await syncNow();
+    return zain;
+  }
+
+  it('does not send on a deletion it only received when the entry comes back later', async () => {
+    await syncedEntry();
+    const row = server.rows.transactions.get(id)!;
+    row._del = ++server.clock;
+    await store().addPerson('Bilal');
+    server.loseNextPushReply = true;
+    await syncNow();
+    expect(await ledger()).toEqual([]);
+    Object.assign(row, { _del: 0, _upd: ++server.clock });
+    for (let i = 0; i < 3; i++) await syncNow();
+    expect(await ledger()).toEqual([`Zain:received:50000:${id}`]);
+    expect(server.live()).toHaveLength(1);
+  });
+
+  it('keeps every entry when a backup is restored during an upload', async () => {
+    const zain = await syncedEntry();
+    await store().updateEntry(zain, id, { ...figures, amount: 60_000 });
+    mockPicked = JSON.stringify(await createBackupPayload());
+    server.onPush = async () => {
+      await importBackup();
+    };
+    await syncNow();
+    expect(server.onPush).toBeNull();
+    for (let i = 0; i < 3; i++) await syncNow();
+    expect(await ledger()).toEqual([`Zain:received:60000:${id}`]);
+    expect(server.live()).toMatchObject([{ id, person_id: store().people[0].id }]);
+  });
+
+  it('still receives edits from another phone when the sync after a restore was cut off', async () => {
+    const zain = await syncedEntry();
+    mockPicked = JSON.stringify(await createBackupPayload());
+    await store().permanentlyDelete(zain);
+    await importBackup();
+    const rpc = server.rpc.bind(server);
+    let pushes = 0;
+    const spy = jest.spyOn(server, 'rpc').mockImplementation(async (name, args) => {
+      if (name === 'push_changes' && ++pushes === 2) throw new Error('Network request failed');
+      return rpc(name, args);
+    });
+    await syncNow();
+    expect(pushes).toBe(2);
+    spy.mockRestore();
+    Object.assign(server.rows.transactions.get(id)!, {
+      amount: 77_000,
+      _upd: ++server.clock,
+      _del: 0,
+    });
+    server.clock += 10_000;
+    for (let i = 0; i < 3; i++) await syncNow();
+    expect(await ledger()).toEqual([`Zain:received:77000:${id}`]);
+  });
+});
