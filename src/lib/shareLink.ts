@@ -1,3 +1,4 @@
+import { callRpc } from './rpcCall';
 import { isLocalAuth, supabase } from './supabase';
 import { syncNow } from './sync/syncEngine';
 import { useSyncStore } from '../store/useSyncStore';
@@ -60,21 +61,10 @@ export function parseShares(raw: unknown): ShareInfo[] {
   return out;
 }
 
-const RPC_TIMEOUT_MS = 20_000;
-
 async function call(fn: string, args?: Record<string, unknown>): Promise<ShareResult<unknown>> {
-  if (!isShareAvailable() || !supabase) return { ok: false, error: 'unavailable' };
-  try {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('timeout')), RPC_TIMEOUT_MS);
-    });
-    const { data, error } = await Promise.race([Promise.resolve(supabase.rpc(fn, args)), timeout]).finally(() => clearTimeout(timer));
-    if (error) return { ok: false, error: 'failed' };
-    return { ok: true, data };
-  } catch {
-    return { ok: false, error: 'failed' };
-  }
+  if (!isShareAvailable()) return { ok: false, error: 'unavailable' };
+  const res = await callRpc(fn, args);
+  return res.ok ? res : { ok: false, error: res.error };
 }
 
 export async function createShareLink(personId: string): Promise<ShareResult<{ token: string }>> {

@@ -12,7 +12,7 @@ import { fetchAllExpensesRawWithIds, prepareReplaceAllExpenses } from '../db/rep
 import { fetchAllGoalsRaw, prepareReplaceAllGoals } from '../db/repositories/goals';
 import { fetchAllIncomesRaw, prepareReplaceAllIncomes } from '../db/repositories/incomes';
 import { fetchAllLogSheetsRaw, prepareReplaceAllLogSheets } from '../db/repositories/logSheets';
-import { fetchAllPeopleRaw, prepareReplaceAllPeople } from '../db/repositories/people';
+import { fetchAllPeopleRaw, prepareReplaceAllPeople, snapshotEntries } from '../db/repositories/people';
 import { hydrateFinance } from '../store/financeHydration';
 import { useCategoriesStore } from '../store/useCategoriesStore';
 import { useExpensesStore } from '../store/useExpensesStore';
@@ -101,6 +101,7 @@ export async function importBackup(): Promise<'restored' | 'canceled'> {
   try {
     // One write + one batch so a failure leaves the existing data untouched.
     await database.write(async () => {
+      const undoEntryChanges = await snapshotEntries();
       const expenseOps = await prepareReplaceAllExpenses(data.expenses);
       const created = data.expenses.length ? expenseOps.slice(-data.expenses.length) : [];
       const finance = financeForRestore(
@@ -109,7 +110,6 @@ export async function importBackup(): Promise<'restored' | 'canceled'> {
       );
       const ops = [
         ...expenseOps,
-        ...(await prepareReplaceAllPeople(data.people)),
         ...(logSheets ? await prepareReplaceAllLogSheets(logSheets) : []),
         ...(finance
           ? [
@@ -119,8 +119,12 @@ export async function importBackup(): Promise<'restored' | 'canceled'> {
               ...(await prepareReplaceExpenseLinks(finance.expenseAccounts)),
             ]
           : []),
+        ...(await prepareReplaceAllPeople(data.people)),
       ];
-      await database.batch(ops);
+      await database.batch(ops).catch((error) => {
+        undoEntryChanges();
+        throw error;
+      });
     });
     useSettingsStore.setState({
       currencyCode: data.settings.currencyCode,

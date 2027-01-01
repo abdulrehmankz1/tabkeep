@@ -18,6 +18,7 @@ import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-c
 import { AnimatedSplash } from '../src/components/AnimatedSplash';
 import { ConfirmDialog } from '../src/components/ConfirmDialog';
 import { stackAnimation } from '../src/components/motion/tokens';
+import { useEntryRequestContinuation } from '../src/components/people/useEntryRequestContinuation';
 import { Snackbar } from '../src/components/ui/Snackbar';
 import { getDatabaseSetupError } from '../src/db';
 import { removeDemoData } from '../src/db/seed';
@@ -160,6 +161,8 @@ ${error.message}`,
     }
   }, [ready]);
 
+  useEntryRequestContinuation(ready, isSignedIn && !passwordRecovery);
+
   const notificationResponse = Notifications.useLastNotificationResponse();
   useEffect(() => {
     if (!ready || !isSignedIn || passwordRecovery) return;
@@ -209,6 +212,7 @@ ${error.message}`,
           <Stack.Screen name="income-list" />
           <Stack.Screen name="income/[id]" />
           <Stack.Screen name="person/[id]" />
+          <Stack.Screen name="entry-request" />
           <Stack.Screen name="goals" />
           <Stack.Screen name="goal/[id]" />
           <Stack.Screen name="accounts" />

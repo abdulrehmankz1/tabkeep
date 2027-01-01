@@ -18,8 +18,10 @@ import { AmountText } from '../ui/AmountText';
 import { ICON_TILE, IconTile } from '../ui/Row';
 import { buildEditRoute, buildEntryActionOptions } from './entryActions';
 import { EntryActionsSheet } from './EntryActionsSheet';
+import { EntryRequestBadge } from './EntryRequestBadge';
 import { SurfaceCard } from './kit';
 import { EntryGroup, entryDayLabel, entryMeta, runningBalanceWords } from './personStats';
+import { useEntryRequests } from './useEntryRequests';
 
 const ENTRANCE_OFFSET = 2;
 
@@ -36,6 +38,7 @@ export function PersonTimeline({ groups, personId, todayKey }: PersonTimelinePro
   const [selected, setSelected] = useState<PersonEntry | null>(null);
   const reduceMotion = useReducedMotion();
   const entrance = useEntranceWindow();
+  const requests = useEntryRequests(personId);
   const offsets: number[] = [];
   groups.reduce((n, g) => {
     offsets.push(n);
@@ -99,6 +102,7 @@ export function PersonTimeline({ groups, personId, todayKey }: PersonTimelinePro
               const note = entry.note?.trim();
               const day = entryDayLabel(entry.date, todayKey, language);
               const balanceWords = runningBalanceWords(t, runningBalance);
+              const requestLabel = requests.labelFor(entry);
               const balanceText =
                 runningBalance === 0
                   ? t('people.timeline.settled')
@@ -122,7 +126,7 @@ export function PersonTimeline({ groups, personId, todayKey }: PersonTimelinePro
                       note: note ? `, ${note}` : '',
                       group: day,
                       time: entry.time,
-                    })}. ${balanceWords}`}
+                    })}. ${balanceWords}${requestLabel ? `. ${requestLabel}` : ''}`}
                     style={({ pressed }) => [
                       styles.row,
                       pressed && { backgroundColor: colors.bgPressed },
@@ -148,6 +152,11 @@ export function PersonTimeline({ groups, personId, todayKey }: PersonTimelinePro
                       >
                         {entryMeta([note ? directionLabel : undefined, day, entry.time])}
                       </Text>
+                      <EntryRequestBadge
+                        state={requests.stateFor(entry)}
+                        label={requests.badgeFor(entry)}
+                        accessibilityLabel={requestLabel}
+                      />
                     </View>
                     <View style={styles.amtCol}>
                       <AmountText
@@ -195,15 +204,20 @@ export function PersonTimeline({ groups, personId, todayKey }: PersonTimelinePro
         onClose={() => setSelected(null)}
         options={
           selected
-            ? buildEntryActionOptions(
-                {
-                  edit: t('people.entry.edit'),
-                  editBody: t('people.entry.editBody'),
-                  delete: t('people.entry.delete'),
-                  deleteBody: t('people.entry.deleteBody'),
-                },
-                { onEdit: () => startEdit(selected), onDelete: () => confirmDelete(selected) },
-              )
+            ? [
+                ...requests.optionsFor(selected, () =>
+                  setSelected((current) => (current === selected ? null : current)),
+                ),
+                ...buildEntryActionOptions(
+                  {
+                    edit: t('people.entry.edit'),
+                    editBody: t('people.entry.editBody'),
+                    delete: t('people.entry.delete'),
+                    deleteBody: t('people.entry.deleteBody'),
+                  },
+                  { onEdit: () => startEdit(selected), onDelete: () => confirmDelete(selected) },
+                ),
+              ]
             : []
         }
       />

@@ -11,6 +11,8 @@ import {
   emptyTombstones,
   FINANCE_TABLES,
   flushTombstones,
+  forgetRevived,
+  loadRevived,
   loadTombstones,
   saveTombstones,
   SYNCED_TABLES,
@@ -130,6 +132,40 @@ async function dropLocallyDeleted(database: Database, changes: LocalChanges) {
   return changes;
 }
 
+async function dropRevived(database: Database, changes: LocalChanges) {
+  const marked = await loadRevived(database);
+  for (const table of Object.keys(changes) as SyncedTable[]) {
+    const deleted = changes[table].deleted ?? [];
+    const markedIds = new Set(marked[table]);
+    const candidates = deleted.filter((id) => markedIds.has(id));
+    if (candidates.length === 0) continue;
+    const unpushed = await database
+      .get(table)
+      .query(Q.where('id', Q.oneOf(candidates)), Q.where('_status', Q.notEq('synced')))
+      .fetch();
+    const revived = new Set(unpushed.map((r) => r.id));
+    changes[table].deleted = deleted.filter((id) => !revived.has(id));
+  }
+  return changes;
+}
+
+async function revivedDuringPush(
+  database: Database,
+  changes: LocalChanges,
+): Promise<Record<string, string[]>> {
+  const out: Record<string, string[]> = {};
+  for (const table of Object.keys(changes) as SyncedTable[]) {
+    const deleted = changes[table].deleted ?? [];
+    if (deleted.length === 0) continue;
+    const live = await database
+      .get(table)
+      .query(Q.where('id', Q.oneOf(deleted)))
+      .fetch();
+    if (live.length > 0) out[table] = live.map((r) => r.id);
+  }
+  return out;
+}
+
 function emptyChanges(tables: readonly SyncedTable[]): LocalChanges {
   const out: LocalChanges = {};
   for (const t of tables) out[t] = { created: [], updated: [], deleted: [] };
@@ -143,6 +179,15 @@ function idsOf(changes: ServerChanges): Record<string, string[]> {
     if (ids.length) out[table] = ids;
   }
   return out;
+}
+
+function savedIdsOf(changes: ServerChanges): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(changes).map(([table, c]) => [
+      table,
+      [...c.created, ...c.updated].map((r: DirtyRaw) => r.id as string),
+    ]),
+  );
 }
 
 async function pushFinance(client: SyncClient, payload: ServerChanges): Promise<boolean> {
@@ -229,7 +274,8 @@ export async function runSync(database: Database, client: SyncClient): Promise<v
         financeTimestamp = finance.timestamp;
         const merged = { ...mapServerToLocal(data.changes, CORE_TABLES), ...finance.changes };
         const mapped = await reclassifyExisting(database, merged);
-        return { changes: await dropLocallyDeleted(database, mapped), timestamp: data.timestamp };
+        const pulled = await dropRevived(database, await dropLocallyDeleted(database, mapped));
+        return { changes: pulled, timestamp: data.timestamp };
       },
       pushChanges: async ({ changes }) => {
         const core = mapLocalToServer(changes, {}, CORE_TABLES);
@@ -238,8 +284,12 @@ export async function runSync(database: Database, client: SyncClient): Promise<v
           if (error) throw toSyncError(error);
         }
         const finance = mapLocalToServer(changes, {}, FINANCE_TABLES);
-        if (!hasRows(finance) || (await pushFinance(client, finance))) return {};
-        return { experimentalRejectedIds: idsOf(finance) };
+        const financePushed = !hasRows(finance) || (await pushFinance(client, finance));
+        await forgetRevived(database, savedIdsOf(financePushed ? { ...core, ...finance } : core));
+        const revived = await revivedDuringPush(database, changes);
+        return {
+          experimentalRejectedIds: financePushed ? revived : { ...revived, ...idsOf(finance) },
+        };
       },
     });
     if (financeAvailable && financeTimestamp !== null)
