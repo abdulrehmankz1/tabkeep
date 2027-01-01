@@ -10,6 +10,7 @@ import { personPayerRef } from '../lib/expensePayer';
 import type * as SyncRunner from '../lib/sync/syncRunner';
 import type * as Tombstones from '../lib/sync/tombstones';
 import { CORE_TABLES, FINANCE_TABLES } from '../lib/sync/tombstones';
+import { FakeServer } from '../testUtils/fakeSyncServer';
 
 jest.mock('../db/index', () => {
   const { Database: DB } = require('@nozbe/watermelondb');
@@ -25,73 +26,6 @@ jest.mock('../db/index', () => {
   });
   return { database: new DB({ adapter, modelClasses: m.ALL_MODEL_CLASSES }) };
 });
-
-type Row = { id: string; [column: string]: unknown };
-type StoredRow = Row & { _ins: number; _upd: number; _del: number | null };
-type TableChanges = { created: Row[]; updated: Row[]; deleted: string[] };
-type RpcArgs = { last_pulled_at?: number | null; changes?: Record<string, TableChanges> };
-
-class FakeServer {
-  tables = new Map<string, Map<string, StoredRow>>(
-    [...CORE_TABLES, ...FINANCE_TABLES].map((t) => [t, new Map()]),
-  );
-  clock = 1000;
-  duringPush?: (changes: Record<string, TableChanges>) => Promise<void>;
-
-  constructor(
-    readonly overlap = 0,
-    readonly finance = true,
-  ) {}
-
-  live(table: string) {
-    return [...this.tables.get(table)!.values()].filter((r) => r._del === null);
-  }
-
-  async rpc(name: string, args: RpcArgs) {
-    const isFinance = name.includes('finance');
-    if (isFinance && !this.finance)
-      return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
-    const tables = isFinance ? FINANCE_TABLES : CORE_TABLES;
-    if (name.startsWith('pull')) return { data: this.pull(tables, args), error: null };
-    this.push(tables, args.changes!);
-    await this.duringPush?.(args.changes!);
-    return { data: null, error: null };
-  }
-
-  private pull(tables: readonly string[], args: RpcArgs) {
-    const cutoff = args.last_pulled_at ? args.last_pulled_at - this.overlap : 0;
-    const changes = Object.fromEntries(
-      tables.map((t) => {
-        const rows = [...this.tables.get(t)!.values()];
-        const live = rows.filter((r) => r._del === null);
-        const strip = ({ _ins, _upd, _del, ...r }: StoredRow) => r;
-        return [
-          t,
-          {
-            created: live.filter((r) => r._ins > cutoff).map(strip),
-            updated: live.filter((r) => r._ins <= cutoff && r._upd > cutoff).map(strip),
-            deleted: rows.filter((r) => r._del !== null && r._del > cutoff).map((r) => r.id),
-          },
-        ];
-      }),
-    );
-    return { changes, timestamp: ++this.clock };
-  }
-
-  private push(tables: readonly string[], changes: Record<string, TableChanges>) {
-    for (const t of tables) {
-      const stored = this.tables.get(t)!;
-      for (const row of [...changes[t].created, ...changes[t].updated]) {
-        const now = ++this.clock;
-        stored.set(row.id, { ...row, _ins: stored.get(row.id)?._ins ?? now, _upd: now, _del: null });
-      }
-      for (const id of changes[t].deleted) {
-        const row = stored.get(id);
-        if (row) row._del = ++this.clock;
-      }
-    }
-  }
-}
 
 jest.setTimeout(30000);
 
@@ -151,17 +85,11 @@ async function syncRounds(...devices: Device[]) {
 }
 
 function trackDeletions(device: Device) {
-  device.database
-    .withChangesForTables([...CORE_TABLES, ...FINANCE_TABLES])
-    .subscribe((changes) => {
-      for (const { record, type } of changes ?? [])
-        if (type === 'destroyed')
-          device.recordTombstone(
-            device.database,
-            record.table as Tombstones.SyncedTable,
-            record.id,
-          );
-    });
+  device.database.withChangesForTables([...CORE_TABLES, ...FINANCE_TABLES]).subscribe((changes) => {
+    for (const { record, type } of changes ?? [])
+      if (type === 'destroyed')
+        device.recordTombstone(device.database, record.table as Tombstones.SyncedTable, record.id);
+  });
 }
 
 function sequence(seed: number) {
@@ -204,19 +132,22 @@ describe.each([0, 5000])('expense payer sync with a cursor overlap of %i', (over
     expect(serverDebt(server, id)).toEqual(debt);
   }
 
-  it.each([true, false])('keeps an entry binned and restored twice (finance: %s)', async (finance) => {
-    const { server, a, id, debt } = await setup('person', finance);
-    await a.moveExpenseToBin(id);
-    await a.sync();
-    await a.restoreExpense(id);
-    await a.moveExpenseToBin(id);
-    await a.restoreExpense(id);
-    await a.sync();
-    expect(serverDebt(server, id)).toEqual(debt);
-    await syncRounds(a);
-    expect(await a.debt(id)).toEqual(debt);
-    expect(serverDebt(server, id)).toEqual(debt);
-  });
+  it.each([true, false])(
+    'keeps an entry binned and restored twice (finance: %s)',
+    async (finance) => {
+      const { server, a, id, debt } = await setup('person', finance);
+      await a.moveExpenseToBin(id);
+      await a.sync();
+      await a.restoreExpense(id);
+      await a.moveExpenseToBin(id);
+      await a.restoreExpense(id);
+      await a.sync();
+      expect(serverDebt(server, id)).toEqual(debt);
+      await syncRounds(a);
+      expect(await a.debt(id)).toEqual(debt);
+      expect(serverDebt(server, id)).toEqual(debt);
+    },
+  );
 
   it('keeps an entry after switching person, cash, person between syncs', async () => {
     const { server, a, id, areesh, debt } = await setup();

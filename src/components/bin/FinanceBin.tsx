@@ -2,6 +2,7 @@ import { ReactNode, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { t, useT } from '../../i18n';
 import { daysLeftInBin } from '../../lib/bin';
+import { movementFromTransfer } from '../../lib/entryMovement';
 import { haptics } from '../../lib/haptics';
 import { formatAmount } from '../../lib/money';
 import { showActionError } from '../../lib/saveError';
@@ -63,7 +64,7 @@ export function useFinanceBin() {
     const liveGoals = new Set(goals.filter((g) => !g.deletedAt).map((g) => g.id));
     const bin = {
       accounts: accounts.filter((a) => a.deletedAt),
-      transfers: transfers.filter((x) => x.deletedAt),
+      transfers: transfers.filter((x) => x.deletedAt && !movementFromTransfer(x)),
       incomes: incomes.filter((i) => i.deletedAt),
       goals: goals.filter((g) => g.deletedAt),
       entries: entries.filter(

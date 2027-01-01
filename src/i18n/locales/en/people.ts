@@ -68,6 +68,8 @@ export default {
   'people.emptyTimeline.cta': 'Add first entry',
   'people.timeline.settled': 'Settled',
   'people.timeline.balance': 'Bal {amount}',
+  'people.timeline.account.gave': 'from {name}',
+  'people.timeline.account.received': 'into {name}',
   'people.timeline.a11yEntry': '{what} {amount}{note}, {group} at {time}',
   'people.add.title': 'Add person',
   'people.add.name': 'Name',

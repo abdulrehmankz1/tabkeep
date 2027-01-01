@@ -1,5 +1,7 @@
 export { AccountPickerChip, type AccountPickerChipProps } from './AccountPickerChip';
 export { AccountPickerSheet, type AccountPickerSheetProps } from './AccountPickerSheet';
+export { EntryAccountChip, type EntryAccountChipProps } from './EntryAccountChip';
+export { useEntryAccountChoice, type EntryAccountChoice } from './useEntryAccountChoice';
 export { PayerPickerChip, type PayerPickerChipProps } from './PayerPickerChip';
 export { PayerDebtNote, type PayerDebtNoteProps } from './PayerDebtNote';
 export { AccountRow, DefaultPill, balanceColor, type AccountRowProps } from './AccountRow';

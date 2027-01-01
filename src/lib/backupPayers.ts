@@ -22,7 +22,7 @@ export type BackupExpenseRecord = RawExpenseRecord & {
   paidByPerson?: number;
   paidByDeletedPerson?: boolean;
 };
-export type BackupEntryRecord = RawEntryRecord & { expenseIndex?: number };
+export type BackupEntryRecord = RawEntryRecord & { expenseIndex?: number; accountId?: string };
 export type BackupPersonRecord = Omit<RawPersonRecord, 'entries'> & {
   entries: BackupEntryRecord[];
 };
@@ -92,6 +92,7 @@ function plainEntry(entry: BackupEntryRecord): RestorableEntryRecord {
     note: entry.note,
     occurredAt: entry.occurredAt,
     createdAt: entry.createdAt,
+    ...(typeof entry.accountId === 'string' ? { accountId: entry.accountId } : {}),
   };
 }
 

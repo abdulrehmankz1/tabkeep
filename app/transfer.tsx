@@ -25,6 +25,7 @@ import { isUsableAccount } from '../src/lib/accountBalance';
 import { exceedsBalance } from '../src/lib/accountForm';
 import { applyExpressionKey, resolveAmount } from '../src/lib/amountExpression';
 import { paisasToRaw } from '../src/lib/amountInput';
+import { movementFromTransfer } from '../src/lib/entryMovement';
 import { haptics } from '../src/lib/haptics';
 import { usableOr } from '../src/lib/incomeForm';
 import { formatAmount } from '../src/lib/money';
@@ -53,7 +54,9 @@ export default function TransferScreen() {
   const params = useLocalSearchParams<{ id?: string; from?: string; to?: string }>();
   const id = param(params.id);
   const editing = useAccountsStore((s) =>
-    id ? s.transfers.find((x) => x.id === id && !x.deletedAt) : undefined,
+    id
+      ? s.transfers.find((x) => x.id === id && !x.deletedAt && !movementFromTransfer(x))
+      : undefined,
   );
   const accounts = useAccountsStore((s) => s.accounts);
   const balances = useAccountBalances();

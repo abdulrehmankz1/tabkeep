@@ -15,6 +15,7 @@ import {
 } from '../../lib/accountMeta';
 import { isExpiredInBin } from '../../lib/bin';
 import { formatDisplayTime, isoDateFor } from '../../lib/dateGroup';
+import { movementFromTransfer } from '../../lib/entryMovement';
 import { payerPersonId } from '../../lib/expensePayer';
 import { forgetTombstone } from '../../lib/sync/tombstones';
 import { database } from '../index';
@@ -24,6 +25,7 @@ import Person from '../models/Person';
 import Transfer from '../models/Transfer';
 import { removeLedgerEntry, writeWithExpenseLedger } from './expenseLedger';
 import { assertPositivePaisas } from './incomes';
+import { claimAllColumns, reviveForReplace } from './revive';
 import { upsertOps } from './upsert';
 
 export interface NewAccountInput {
@@ -136,11 +138,20 @@ export async function fetchAllAccounts(): Promise<AccountItem[]> {
   return (await accounts().query().fetch()).map(toAccountItem);
 }
 
+const isMovement = (r: Transfer) => movementFromTransfer(r) !== undefined;
+const isListedTransfer = (r: Transfer) => r.deletedAt === undefined || !isMovement(r);
+
+async function findOrdinaryTransfer(id: string): Promise<Transfer> {
+  const record = await transfers().find(id);
+  if (isMovement(record)) throw new Error('Transfer belongs to a person entry.');
+  return record;
+}
+
 export async function fetchAllTransfers(): Promise<TransferItem[]> {
   const records = await transfers()
     .query(Q.sortBy('occurred_at', Q.desc), Q.sortBy('created_at', Q.desc))
     .fetch();
-  return records.map(toTransferItem);
+  return records.filter(isListedTransfer).map(toTransferItem);
 }
 
 export async function fetchAllExpenseLinks(): Promise<ExpenseLink[]> {
@@ -345,7 +356,7 @@ export async function purgeExpiredAccounts(): Promise<number> {
       await transfers()
         .query(Q.where('deleted_at', Q.notEq(null)))
         .fetch()
-    ).filter((r) => r.deletedAt !== undefined && isExpiredInBin(r.deletedAt));
+    ).filter((r) => r.deletedAt !== undefined && isExpiredInBin(r.deletedAt) && !isMovement(r));
     count = binnedAccounts.length + binnedTransfers.length;
     if (count === 0) return;
     await database.batch(
@@ -393,7 +404,7 @@ export async function updateTransfer(id: string, input: NewTransferInput): Promi
   const occurredAt = transferTime(input.occurredAt);
   let updated!: Transfer;
   await database.write(async () => {
-    const record = await transfers().find(id);
+    const record = await findOrdinaryTransfer(id);
     if (record.deletedAt !== undefined) throw new Error('Transfer is in the bin.');
     await assertTransferAccounts(input.fromAccountId, input.toAccountId);
     updated = await record.update((t) => {
@@ -409,7 +420,7 @@ export async function updateTransfer(id: string, input: NewTransferInput): Promi
 
 export async function moveTransferToBin(id: string, now: number = Date.now()): Promise<void> {
   await database.write(async () => {
-    const record = await transfers().find(id);
+    const record = await findOrdinaryTransfer(id);
     if (record.deletedAt !== undefined) return;
     await record.update((t) => (t.deletedAt = now));
   });
@@ -417,7 +428,7 @@ export async function moveTransferToBin(id: string, now: number = Date.now()): P
 
 export async function restoreTransfer(id: string): Promise<void> {
   await database.write(async () => {
-    const record = await transfers().find(id);
+    const record = await findOrdinaryTransfer(id);
     if (record.deletedAt === undefined) return;
     await record.update((t) => (t.deletedAt = undefined));
   });
@@ -425,7 +436,7 @@ export async function restoreTransfer(id: string): Promise<void> {
 
 export async function permanentlyDeleteTransfer(id: string): Promise<void> {
   await database.write(async () => {
-    await (await transfers().find(id)).destroyPermanently();
+    await (await findOrdinaryTransfer(id)).destroyPermanently();
   });
 }
 
@@ -511,7 +522,7 @@ export async function fetchAllAccountsRaw(): Promise<RawAccountRecord[]> {
 }
 
 export async function fetchAllTransfersRaw(): Promise<RawTransferRecord[]> {
-  return (await transfers().query().fetch()).map((r) => ({
+  return (await transfers().query().fetch()).filter(isListedTransfer).map((r) => ({
     id: r.id,
     fromAccountId: r.fromAccountId,
     toAccountId: r.toAccountId,
@@ -537,6 +548,11 @@ export async function prepareReplaceAllAccounts(
     transfers().query().fetch(),
   ]);
   const fresh = uniqueById(accountRecords);
+  const freshTransfers = uniqueById(transferRecords);
+  const movementIds = new Set(
+    freshTransfers.filter((t) => movementFromTransfer(t)).map((t) => t.id),
+  );
+  const revivedTransfers = await reviveForReplace<Transfer>('transfers', [...movementIds]);
   const usable = fresh.filter((a) => !a.deletedAt && !a.archived);
   const defaultId = usable.find((a) => a.isDefault)?.id ?? usable[0]?.id;
   const writeAccount = (a: Account, input: RawAccountRecord) => {
@@ -561,10 +577,16 @@ export async function prepareReplaceAllAccounts(
     t.occurredAt = input.occurredAt;
     t.createdAt = input.createdAt;
     t.deletedAt = input.deletedAt ?? undefined;
+    if (movementIds.has(input.id)) claimAllColumns(t);
   };
   return [
     ...upsertOps(accounts(), existingAccounts, fresh, writeAccount),
-    ...upsertOps(transfers(), existingTransfers, uniqueById(transferRecords), writeTransfer),
+    ...upsertOps(
+      transfers(),
+      [...existingTransfers, ...revivedTransfers],
+      freshTransfers,
+      writeTransfer,
+    ),
   ];
 }
 

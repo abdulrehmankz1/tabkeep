@@ -1,4 +1,4 @@
-import { Model, Q } from '@nozbe/watermelondb';
+import { Q } from '@nozbe/watermelondb';
 import {
   payerLedgerFields,
   PayerLedgerFields,
@@ -11,6 +11,8 @@ import Expense from '../models/Expense';
 import ExpenseAccount from '../models/ExpenseAccount';
 import Person from '../models/Person';
 import Transaction from '../models/Transaction';
+import { findPresent } from './findPresent';
+import { findDeletedRecord, prepareRevive } from './revive';
 
 interface LedgerTarget extends PayerLedgerFields {
   personId: string;
@@ -27,11 +29,6 @@ export interface LedgerCandidates {
 }
 
 const transactions = () => database.get<Transaction>('transactions');
-
-async function findPresent<M extends Model>(table: string, id: string): Promise<M | undefined> {
-  const [record] = await database.get<M>(table).query(Q.where('id', id)).fetch();
-  return record;
-}
 
 async function presentPersonId(personId: string | undefined): Promise<string | undefined> {
   return personId ? (await findPresent<Person>('people', personId))?.id : undefined;
@@ -79,11 +76,9 @@ function assign(entry: Transaction, target: LedgerTarget) {
 }
 
 async function addEntry(expenseId: string, target: LedgerTarget): Promise<void> {
-  const deletedIds = await database.adapter.getDeletedRecords('transactions');
-  if (deletedIds.includes(expenseId)) {
-    const entry = await transactions().find(expenseId);
-    entry._raw._status = 'updated';
-    await entry.update((t) => assign(t, target));
+  const deleted = await findDeletedRecord<Transaction>('transactions', expenseId);
+  if (deleted) {
+    await database.batch(prepareRevive(deleted, (t) => assign(t, target)));
     return;
   }
   await transactions().create((t) => {
