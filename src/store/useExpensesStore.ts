@@ -16,6 +16,8 @@ import { t } from '../i18n';
 import { BIN_RETENTION_DAYS } from '../lib/bin';
 import { renameCategoryInExpenses, withCategoryMeta } from '../lib/categories';
 import { showActionError } from '../lib/saveError';
+import { refreshPeopleForExpenses } from './expensePayerRefresh';
+import { useAccountsStore } from './useAccountsStore';
 import { useCategoriesStore } from './useCategoriesStore';
 import { useDialogStore } from './useDialogStore';
 import { showUndo } from './useSnackbarStore';
@@ -35,6 +37,8 @@ interface ExpensesState {
 
 const customs = () => useCategoriesStore.getState().customs;
 const withMeta = (expenses: MockExpense[]) => expenses.map((e) => withCategoryMeta(e, customs()));
+const refreshPayer = (id: string) =>
+  refreshPeopleForExpenses([id], [useAccountsStore.getState().links.get(id)?.accountId]);
 
 export const useExpensesStore = create<ExpensesState>((set, get) => ({
   expenses: [],
@@ -66,6 +70,7 @@ export const useExpensesStore = create<ExpensesState>((set, get) => ({
     set((state) => ({
       expenses: state.expenses.map((e) => (e.id === id ? updated : e)),
     }));
+    await refreshPayer(id);
   },
   moveToBin: async (id) => {
     const target = get().expenses.find((e) => e.id === id);
@@ -74,6 +79,7 @@ export const useExpensesStore = create<ExpensesState>((set, get) => ({
     set((state) => ({
       expenses: state.expenses.map((e) => (e.id === id ? { ...e, deletedAt: Date.now() } : e)),
     }));
+    await refreshPayer(id);
   },
   restoreExpense: async (id) => {
     const target = get().expenses.find((e) => e.id === id);
@@ -82,16 +88,20 @@ export const useExpensesStore = create<ExpensesState>((set, get) => ({
     set((state) => ({
       expenses: state.expenses.map((e) => (e.id === id ? { ...e, deletedAt: undefined } : e)),
     }));
+    await refreshPayer(id);
   },
   permanentlyDelete: async (id) => {
     if (!get().expenses.some((e) => e.id === id)) return;
     await permanentlyDeleteExpense(id);
     set((state) => ({ expenses: state.expenses.filter((e) => e.id !== id) }));
+    await refreshPayer(id);
   },
   purgeExpiredBinItems: async () => {
+    const binnedIds = get().expenses.flatMap((e) => (e.deletedAt ? [e.id] : []));
     await purgeExpiredExpenses();
     const expenses = await fetchAllExpenses();
     set({ expenses: withMeta(expenses) });
+    await refreshPeopleForExpenses(binnedIds);
   },
   renameCategory: async (from, to) => {
     await renameExpenseCategory(from, to);

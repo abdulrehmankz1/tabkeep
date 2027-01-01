@@ -1,23 +1,26 @@
 import type { RawAccountRecord, RawExpenseLinkRecord, RawTransferRecord } from '../db/repositories/accounts';
-import type { RawExpenseRecord } from '../db/repositories/expenses';
 import type { RawGoalEntryRecord, RawGoalRecord } from '../db/repositories/goals';
 import type { RawIncomeRecord } from '../db/repositories/incomes';
 import type { RawLogSheetRecord } from '../db/repositories/logSheets';
-import type { RawPersonRecord } from '../db/repositories/people';
 import type { ThemePreference } from '../store/useSettingsStore';
+import {
+  type BackupExpenseRecord,
+  type BackupPersonRecord,
+  linkedAtForRestore,
+} from './backupPayers';
 import { CustomCategory, sanitizeCustomCategories } from './categories';
 import { LOG_FIELDS, LogRow, NumericLogField, newRowId } from './logSheet';
 import { normalizeColumns, normalizeExtra } from './logSheetColumns';
 
 export const BACKUP_VERSION = 3;
 
-export type BackupExpenseRecord = RawExpenseRecord & { accountId?: string; accountLinkedAt?: number };
+export type { BackupExpenseRecord, BackupPersonRecord } from './backupPayers';
 
 export interface BackupPayload {
   version: number;
   createdAt: string;
   expenses: BackupExpenseRecord[];
-  people: RawPersonRecord[];
+  people: BackupPersonRecord[];
   logSheets?: RawLogSheetRecord[]; // added in v2; v1 backups omit it
   customCategories?: CustomCategory[];
   categoriesSeeded?: boolean;
@@ -224,8 +227,8 @@ export function financeForRestore(
   payload.expenses.forEach((e, i) => {
     const expenseId = newExpenseIds[i];
     if (!expenseId || typeof e.accountId !== 'string' || !accountIds.has(e.accountId)) return;
-    const linkedAt = isTime(e.accountLinkedAt) ? (e.accountLinkedAt as number) : fallbackTime;
-    expenseAccounts.push({ expenseId, accountId: e.accountId, createdAt: linkedAt });
+    const createdAt = linkedAtForRestore(e, fallbackTime);
+    expenseAccounts.push({ expenseId, accountId: e.accountId, createdAt });
   });
   return {
     accounts: payload.accounts.map((a) => ({ ...a, sortOrder: isInt(a.sortOrder) ? a.sortOrder : 0 })),

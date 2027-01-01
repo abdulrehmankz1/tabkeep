@@ -14,6 +14,7 @@ import {
   useTheme,
 } from '../../theme';
 import { Avatar } from '../Avatar';
+import { Icon } from '../icons';
 import { badgeKind, ViewingBadge } from '../people/ViewingBadge';
 import { AmountText } from './AmountText';
 import { Hairline, useCardGutter, useInCard } from './Card';
@@ -27,6 +28,7 @@ export interface PersonRowProps {
   liveShare?: ShareInfo;
   photo?: string | null;
   compact?: boolean;
+  selected?: boolean;
   last?: boolean;
   onPress?: () => void;
   onLongPress?: () => void;
@@ -48,6 +50,7 @@ export function PersonRow({
   liveShare,
   photo = null,
   compact = false,
+  selected,
   last,
   onPress,
   onLongPress,
@@ -100,6 +103,7 @@ export function PersonRow({
           disabled={!onPress && !onLongPress}
           testID={testID}
           accessibilityRole={onPress ? 'button' : 'text'}
+          accessibilityState={selected === undefined ? undefined : { selected }}
           accessibilityLabel={a11y}
           style={[
             styles.row,
@@ -148,6 +152,11 @@ export function PersonRow({
               {word}
             </Text>
           </View>
+          {selected !== undefined && (
+            <View style={styles.checkSlot}>
+              {selected && <Icon name="check" size={18} color={colors.textPrimary} />}
+            </View>
+          )}
         </Pressable>
         {showRemind && (
           <IconButton
@@ -183,5 +192,6 @@ const styles = StyleSheet.create({
   meta: { ...textStyles.meta },
   amountCol: { alignItems: 'flex-end', justifyContent: 'center', maxWidth: '52%', gap: 2 },
   amount: { fontFamily: fontFamily.bold },
+  checkSlot: { width: 18, alignItems: 'center' },
   word: { ...textStyles.meta, fontFamily: fontFamily.semiBold, textAlign: 'right' },
 });

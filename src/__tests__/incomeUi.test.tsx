@@ -121,6 +121,11 @@ jest.mock('../components/accounts', () => ({
     mockChip = p;
     return null;
   },
+  PayerPickerChip: (p: { accountId?: string; onSelectAccount: (id: string) => void }) => {
+    mockChip = { value: p.accountId, onChange: p.onSelectAccount };
+    return null;
+  },
+  PayerDebtNote: () => null,
 }));
 jest.mock('../store/useCategoriesStore', () => ({
   useCategoryResolver: () => (c: string) => ({ label: c, icon: 'tag', kind: 'builtin' }),
