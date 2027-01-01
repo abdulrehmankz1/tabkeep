@@ -209,6 +209,7 @@ ${error.message}`,
           <Stack.Screen name="income-list" />
           <Stack.Screen name="income/[id]" />
           <Stack.Screen name="person/[id]" />
+          <Stack.Screen name="people-month" />
           <Stack.Screen name="goals" />
           <Stack.Screen name="goal/[id]" />
           <Stack.Screen name="accounts" />
