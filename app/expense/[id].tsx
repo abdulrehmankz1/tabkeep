@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { usePayerName } from '../../src/components/accounts/usePayerName';
 import { ExpenseShareCard } from '../../src/components/ExpenseShareCard';
 import { Icon } from '../../src/components/icons';
 import { FadeInUpView } from '../../src/components/motion/FadeInUpView';
@@ -20,6 +21,7 @@ import {
 import { useT } from '../../src/i18n';
 import { expenseAccountId } from '../../src/lib/accountBalance';
 import { dayLabelForIso } from '../../src/lib/dateGroup';
+import { payerPersonId } from '../../src/lib/expensePayer';
 import { shareExpensePdf } from '../../src/lib/expenseReceiptPdf';
 import { haptics } from '../../src/lib/haptics';
 import { formatAmount } from '../../src/lib/money';
@@ -42,6 +44,9 @@ export default function ExpenseDetail() {
     const accountId = id ? expenseAccountId(id, s.links, s.accounts) : undefined;
     return s.accounts.find((a) => a.id === accountId)?.name;
   });
+  const payerName = usePayerName(
+    useAccountsStore((s) => (id ? payerPersonId(s.links.get(id)?.accountId) : undefined)),
+  );
   const { cardRef, mounted, onLayout, capture } = useShareCapture();
   const sharingRef = useRef(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -154,7 +159,14 @@ export default function ExpenseDetail() {
             ]}
           >
             <Row title={t('expenses.detail.category')} value={meta.label} />
-            {!!accountName && (
+            {!!payerName && (
+              <Row
+                title={t('expenses.payer.title')}
+                value={payerName}
+                testID="expense-detail-payer"
+              />
+            )}
+            {!payerName && !!accountName && (
               <Row
                 title={t('income.account')}
                 value={accountName}

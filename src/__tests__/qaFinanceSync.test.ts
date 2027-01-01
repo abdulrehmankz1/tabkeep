@@ -20,10 +20,12 @@ import {
   permanentlyDeleteTransfer,
   setExpenseAccount,
 } from '../db/repositories/accounts';
-import { createExpense } from '../db/repositories/expenses';
+import { createExpense, moveExpenseToBin, restoreExpense } from '../db/repositories/expenses';
 import { addGoalEntry, createGoal, markGoalBought, permanentlyDeleteGoal } from '../db/repositories/goals';
 import { createIncome, permanentlyDeleteIncome } from '../db/repositories/incomes';
+import { createPerson } from '../db/repositories/people';
 import { PRIMARY_ACCOUNT_ID } from '../lib/accountMeta';
+import { personPayerRef } from '../lib/expensePayer';
 import { mapLocalToServer, mapServerToLocal } from '../lib/sync/mapping';
 import { __setSyncClientForTests, startSync, stopSync, syncNow } from '../lib/sync/syncEngine';
 import { countPendingChanges, isFinanceSyncAvailable, runSync } from '../lib/sync/syncRunner';
@@ -263,5 +265,57 @@ describe('QA finance sync: tombstones and missing tables', () => {
     expect(server.live('accounts')).toHaveLength(3);
     expect(server.live('goal_entries')).toHaveLength(3);
     expect(server.live('expense_accounts')).toHaveLength(2);
+  });
+});
+
+describe('QA finance sync: expenses paid by a person', () => {
+  const ledger = async () =>
+    (await database.get('transactions').query().fetch()).map((r) => r.id);
+
+  async function paidExpense() {
+    await ensureDefaultAccount(T0);
+    const person = await createPerson('Areesh');
+    const expense = await createExpense({ note: 'food', category: 'Food', amount: -50000, occurredAt: at(1), source: 'manual' }, at(1));
+    await setExpenseAccount(expense.id, personPayerRef(person.id));
+    return expense.id;
+  }
+
+  it('keeps the restored entry after its deletion was already synced', async () => {
+    const server = new FakeServer();
+    __setSyncClientForTests(server as any);
+    const id = await paidExpense();
+    startSync();
+    await syncNow();
+    expect(server.live('transactions').map((r) => r.id)).toEqual([id]);
+    await moveExpenseToBin(id);
+    await syncNow();
+    expect(server.live('transactions')).toEqual([]);
+    await restoreExpense(id);
+    await syncNow();
+    await syncNow();
+    expect(await ledger()).toEqual([id]);
+    expect(server.live('transactions').map((r) => r.id)).toEqual([id]);
+  });
+
+  it('keeps the entry when the expense is restored before the deletion syncs', async () => {
+    const server = new FakeServer();
+    __setSyncClientForTests(server as any);
+    const id = await paidExpense();
+    startSync();
+    await syncNow();
+    await moveExpenseToBin(id);
+    await restoreExpense(id);
+    await syncNow();
+    expect(await ledger()).toEqual([id]);
+    expect(server.live('transactions').map((r) => r.id)).toEqual([id]);
+  });
+
+  it('still applies a deletion made on another device', async () => {
+    const server = new FakeServer();
+    const id = await paidExpense();
+    await runSync(database, server as any);
+    server.rows.transactions.get(id)!._del = server.tick();
+    await runSync(database, server as any);
+    expect(await ledger()).toEqual([]);
   });
 });

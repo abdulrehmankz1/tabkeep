@@ -15,11 +15,14 @@ import {
 } from '../../lib/accountMeta';
 import { isExpiredInBin } from '../../lib/bin';
 import { formatDisplayTime, isoDateFor } from '../../lib/dateGroup';
+import { payerPersonId } from '../../lib/expensePayer';
 import { forgetTombstone } from '../../lib/sync/tombstones';
 import { database } from '../index';
 import Account from '../models/Account';
 import ExpenseAccount from '../models/ExpenseAccount';
+import Person from '../models/Person';
 import Transfer from '../models/Transfer';
+import { removeLedgerEntry, writeWithExpenseLedger } from './expenseLedger';
 import { assertPositivePaisas } from './incomes';
 import { upsertOps } from './upsert';
 
@@ -426,16 +429,26 @@ export async function permanentlyDeleteTransfer(id: string): Promise<void> {
   });
 }
 
+async function assertLivePayer(payerRef: string): Promise<void> {
+  const personId = payerPersonId(payerRef);
+  if (personId === undefined) {
+    await findLiveAccount(payerRef);
+    return;
+  }
+  const person = await database.get<Person>('people').find(personId);
+  if (person.deletedAt !== undefined) throw new Error('Person is in the bin.');
+}
+
 export async function setExpenseAccount(
   expenseId: string,
-  accountId: string,
+  payerRef: string,
   now: number = Date.now(),
 ): Promise<ExpenseLink> {
   if (typeof expenseId !== 'string' || !expenseId) throw new Error('Expense is required.');
   let link!: ExpenseAccount;
   let revived = false;
-  await database.write(async () => {
-    await findLiveAccount(accountId);
+  await writeWithExpenseLedger(async () => {
+    await assertLivePayer(payerRef);
     await database.get('expenses').find(expenseId);
     let existing: ExpenseAccount | undefined;
     try {
@@ -445,18 +458,19 @@ export async function setExpenseAccount(
     }
     if (existing) {
       link =
-        existing.accountId === accountId
+        existing.accountId === payerRef
           ? existing
-          : await existing.update((l) => (l.accountId = accountId));
-      return;
+          : await existing.update((l) => (l.accountId = payerRef));
+      return [expenseId];
     }
     link = await links().create((l) => {
       l._raw.id = expenseId;
       l.expenseId = expenseId;
-      l.accountId = accountId;
+      l.accountId = payerRef;
       l.createdAt = now;
     });
     revived = true;
+    return [expenseId];
   });
   if (revived) await forgetTombstone(database, 'expense_accounts', expenseId);
   return toLink(link);
@@ -467,6 +481,7 @@ export async function clearExpenseAccount(expenseId: string): Promise<void> {
     try {
       await (await links().find(expenseId)).destroyPermanently();
     } catch {}
+    await removeLedgerEntry(expenseId);
   });
 }
 

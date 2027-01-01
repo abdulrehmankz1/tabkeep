@@ -9,7 +9,7 @@
 | `goals` | name, icon, color, target_amount, target_date?, status, completed_at?, deleted_at | |
 | `goal_entries` | goal_id, account_id, kind deposit/withdraw/purchase, amount > 0, expense_id?, deleted_at | |
 | `transfers` | from_account_id, to_account_id, amount > 0, note, occurred_at, deleted_at | never Spent/Earned |
-| `expense_accounts` | id = expense_id, expense_id, account_id, created_at | missing link = default account |
+| `expense_accounts` | id = expense_id, expense_id, account_id, created_at | missing link = default account; `account_id` is `person:<id>` when a person paid, which also adds a `transactions` row with the expense's id; sync re-derives that row after every pull |
 
 The `expenses` table and every spending total are unchanged.
 

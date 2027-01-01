@@ -4,6 +4,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { DirtyRaw } from '@nozbe/watermelondb/RawRecord';
 
+import {
+  LedgerCandidates,
+  reconcileAffectedLedgers,
+} from '../../db/repositories/expenseLedger';
+import { ledgerCandidates } from './ledgerCandidates';
 import { hasRows, mapLocalToServer, mapServerToLocal, ServerChanges } from './mapping';
 import {
   CORE_TABLES,
@@ -106,6 +111,7 @@ async function reclassifyExisting(database: Database, changes: LocalChanges) {
           .fetch()
       ).map((r) => r.id),
     );
+    for (const id of await database.adapter.getDeletedRecords(table)) existing.add(id);
     if (existing.size === 0) continue;
     changes[table].created = created.filter((r) => !existing.has(r.id as string));
     changes[table].updated = [
@@ -164,6 +170,19 @@ async function revivedDuringPush(
     if (live.length > 0) out[table] = live.map((r) => r.id);
   }
   return out;
+}
+
+async function keepRecreatedLinks(database: Database, changes: LocalChanges) {
+  const links = changes.expense_accounts;
+  const ids = links?.deleted ?? [];
+  if (ids.length === 0) return changes;
+  const recreated = await database
+    .get('expense_accounts')
+    .query(Q.where('id', Q.oneOf(ids)), Q.where('_status', 'created'))
+    .fetch();
+  const keep = new Set(recreated.map((r) => r.id));
+  links.deleted = ids.filter((id) => !keep.has(id));
+  return changes;
 }
 
 function emptyChanges(tables: readonly SyncedTable[]): LocalChanges {
@@ -260,6 +279,9 @@ async function pullFinance(
 export async function runSync(database: Database, client: SyncClient): Promise<void> {
   financeAvailable = true;
   let financeTimestamp: number | null = null;
+  let pulled: LedgerCandidates = { expenseIds: [], entryIds: [] };
+  let pushedDeletions: string[] = [];
+  let pulledLedgers: Promise<void> = Promise.resolve();
   try {
     await synchronize({
       database,
@@ -274,10 +296,17 @@ export async function runSync(database: Database, client: SyncClient): Promise<v
         financeTimestamp = finance.timestamp;
         const merged = { ...mapServerToLocal(data.changes, CORE_TABLES), ...finance.changes };
         const mapped = await reclassifyExisting(database, merged);
-        const pulled = await dropRevived(database, await dropLocallyDeleted(database, mapped));
-        return { changes: pulled, timestamp: data.timestamp };
+        pulled = await ledgerCandidates(database, mapped);
+        const kept = await keepRecreatedLinks(database, mapped);
+        const live = await dropRevived(database, await dropLocallyDeleted(database, kept));
+        return { changes: live, timestamp: data.timestamp };
+      },
+      onDidPullChanges: async () => {
+        pulledLedgers = reconcileAffectedLedgers(pulled, { linksSynced: financeAvailable });
+        pulledLedgers.catch(() => {});
       },
       pushChanges: async ({ changes }) => {
+        pushedDeletions = (changes as LocalChanges).transactions?.deleted ?? [];
         const core = mapLocalToServer(changes, {}, CORE_TABLES);
         if (hasRows(core)) {
           const { error } = await client.rpc('push_changes', { changes: core });
@@ -292,6 +321,11 @@ export async function runSync(database: Database, client: SyncClient): Promise<v
         };
       },
     });
+    await pulledLedgers;
+    await reconcileAffectedLedgers(
+      { expenseIds: [], entryIds: pushedDeletions },
+      { linksSynced: financeAvailable },
+    );
     if (financeAvailable && financeTimestamp !== null)
       await saveFinanceCursor(database, financeTimestamp);
     await pushTombstones(database, client);

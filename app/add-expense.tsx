@@ -17,7 +17,7 @@ import {
   CategoryPicker,
   CategorySheetState,
 } from '../src/components/CategoryPicker';
-import { AccountPickerChip } from '../src/components/accounts';
+import { AccountPickerChip, PayerDebtNote, PayerPickerChip } from '../src/components/accounts';
 import { CategoryTiles } from '../src/components/composer/CategoryTiles';
 import { DateTimeChips } from '../src/components/composer/DateTimeChips';
 import { NoteField } from '../src/components/composer/NoteField';
@@ -33,11 +33,13 @@ import { SegmentedUnderline } from '../src/components/ui/SegmentedUnderline';
 import { useT } from '../src/i18n';
 import { applyExpressionKey, resolveAmount } from '../src/lib/amountExpression';
 import { paisasToRaw } from '../src/lib/amountInput';
+import { personPayerRef } from '../src/lib/expensePayer';
 import { haptics } from '../src/lib/haptics';
 import { DEFAULT_INCOME_CATEGORY } from '../src/lib/incomeCategories';
 import {
   type EntryMode,
   initialExpenseAccountId,
+  initialExpensePersonId,
   lastUsedAccountId,
   parseEntryMode,
   shouldLinkExpense,
@@ -110,6 +112,10 @@ export function EntryComposer({ initialMode }: { initialMode?: EntryMode }) {
     return usableOr(accounts, accountParam, lastUsed);
   });
   const [accountId, setAccountId] = useState(initialAccountId);
+  const [initialPersonId] = useState(() =>
+    initialExpensePersonId(editing?.id, useAccountsStore.getState().links),
+  );
+  const [personId, setPersonId] = useState(initialPersonId);
   const [sheet, setSheet] = useState<CategorySheetState>({ mode: 'closed' });
   const [shakeKey, setShakeKey] = useState(0);
   const [noteFocused, setNoteFocused] = useState(false);
@@ -136,6 +142,11 @@ export function EntryComposer({ initialMode }: { initialMode?: EntryMode }) {
 
   function handleKeyPress(key: string) {
     setExpression((prev) => applyExpressionKey(prev, key));
+  }
+
+  function selectAccount(nextAccountId: string) {
+    setAccountId(nextAccountId);
+    setPersonId(undefined);
   }
 
   async function handleSave() {
@@ -171,12 +182,13 @@ export function EntryComposer({ initialMode }: { initialMode?: EntryMode }) {
           source: 'manual',
         });
       }
-      const chosen = accountId ?? getDefaultAccountId();
-      if (expenseId && shouldLinkExpense(isEdit, chosen, initialAccountId)) {
+      const chosen = personId ? personPayerRef(personId) : (accountId ?? getDefaultAccountId());
+      const initialPayer = initialPersonId ? personPayerRef(initialPersonId) : initialAccountId;
+      if (expenseId && shouldLinkExpense(isEdit, chosen, initialPayer)) {
         try {
           await setExpenseAccount(expenseId, chosen);
         } catch (error) {
-          showActionError(t('income.error.account'), error);
+          showActionError(t(personId ? 'expenses.payer.error' : 'income.error.account'), error);
         }
       }
       haptics.success();
@@ -291,8 +303,20 @@ export function EntryComposer({ initialMode }: { initialMode?: EntryMode }) {
         </View>
 
         <DateTimeChips date={date} onChange={setDate}>
-          <AccountPickerChip value={accountId} onChange={setAccountId} />
+          {isIncome ? (
+            <AccountPickerChip value={accountId} onChange={selectAccount} />
+          ) : (
+            <PayerPickerChip
+              accountId={accountId}
+              personId={personId}
+              onSelectAccount={selectAccount}
+              onSelectPerson={setPersonId}
+            />
+          )}
         </DateTimeChips>
+        {!isIncome && personId && resolution.ok && (
+          <PayerDebtNote personId={personId} amount={resolution.paisas} />
+        )}
 
         <NoteField
           ref={noteRef}

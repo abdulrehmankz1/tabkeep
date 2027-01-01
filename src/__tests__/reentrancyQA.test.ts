@@ -1,3 +1,4 @@
+jest.mock('../db/repositories/accounts', () => ({}));
 jest.mock('../db/repositories/expenses', () => ({
   createExpense: jest.fn(),
   fetchAllExpenses: jest.fn(async () => []),
@@ -33,7 +34,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   useDialogStore.setState({ visible: false });
   useExpensesStore.setState({ expenses: [exp('a'), exp('b', { deletedAt: 1 })] });
-  usePeopleStore.setState({ people: [{ id: 'p', name: 'P' } as any] });
+  usePeopleStore.setState({ people: [{ id: 'p', name: 'P', entries: [] } as any] });
 });
 
 describe('dialog confirm re-entrancy', () => {

@@ -34,6 +34,16 @@ export interface RawPersonRecord {
   entries: RawEntryRecord[];
 }
 
+export type RestorableEntryRecord = RawEntryRecord;
+export type RestorablePersonRecord = Omit<RawPersonRecord, 'entries'> & {
+  entries: RestorableEntryRecord[];
+};
+
+export type WithId<T> = T & { id: string };
+export type RawPersonRecordWithIds = WithId<Omit<RawPersonRecord, 'entries'>> & {
+  entries: WithId<RawEntryRecord>[];
+};
+
 const people = () => database.get<Person>('people');
 const transactions = () => database.get<Transaction>('transactions');
 
@@ -349,13 +359,13 @@ export async function purgeExpiredPeople(): Promise<void> {
   });
 }
 
-export async function fetchAllPeopleRaw(): Promise<RawPersonRecord[]> {
+export async function fetchAllPeopleRawWithIds(): Promise<RawPersonRecordWithIds[]> {
   const [personRecords, entryRecords] = await Promise.all([
     people().query().fetch(),
     transactions().query().fetch(),
   ]);
 
-  const entriesByPerson = new Map<string, RawEntryRecord[]>();
+  const entriesByPerson = new Map<string, WithId<RawEntryRecord>[]>();
   for (const r of entryRecords) {
     const list = entriesByPerson.get(r.personId) ?? [];
     list.push({
@@ -370,11 +380,19 @@ export async function fetchAllPeopleRaw(): Promise<RawPersonRecord[]> {
   }
 
   return personRecords.map((r) => ({
+    id: r.id,
     name: r.name,
     phone: r.phone,
     createdAt: r.createdAt.toISOString(),
     deletedAt: r.deletedAt,
     entries: entriesByPerson.get(r.id) ?? [],
+  }));
+}
+
+export async function fetchAllPeopleRaw(): Promise<RawPersonRecord[]> {
+  return (await fetchAllPeopleRawWithIds()).map(({ id: _personId, entries, ...person }) => ({
+    ...person,
+    entries: entries.map(({ id: _entryId, ...entry }) => entry),
   }));
 }
 
@@ -397,7 +415,7 @@ interface EntryToRestore {
   entry: RawEntryRecord;
 }
 
-function entriesToRestore(records: RawPersonRecord[], personIds: string[]): EntryToRestore[] {
+function entriesToRestore(records: RestorablePersonRecord[], personIds: string[]): EntryToRestore[] {
   const used = new Set<string>();
   return records.flatMap((person, i) =>
     person.entries.map((entry) => {
@@ -414,8 +432,8 @@ async function findDeletedEntries(): Promise<Transaction[]> {
   return Promise.all(ids.map((id) => transactions().find(id)));
 }
 
-// Prepared ops that wipe and recreate all people and entries; run inside a database.write via database.batch.
-export async function prepareReplaceAllPeople(records: RawPersonRecord[]): Promise<Model[]> {
+// Prepared ops that wipe and recreate all people and entries, people last; run inside a database.write via database.batch.
+export async function prepareReplaceAllPeople(records: RestorablePersonRecord[]): Promise<Model[]> {
   const personIds = records.map(() => randomId());
   const newEntries = entriesToRestore(records, personIds);
   const reusedIds = newEntries.filter((e) => e.id === e.entry.id).map((e) => e.id);
@@ -442,7 +460,6 @@ export async function prepareReplaceAllPeople(records: RawPersonRecord[]): Promi
   });
   return [
     ...existingPeople.map((r) => r.prepareDestroyPermanently()),
-    ...newPeople,
     ...upsertOps(transactions(), [...existingEntries, ...deletedEntries], newEntries, (t, { personId, entry }) => {
       t.personId = personId;
       t.amount = entry.amount;
@@ -452,6 +469,7 @@ export async function prepareReplaceAllPeople(records: RawPersonRecord[]): Promi
       t.createdAt = new Date(entry.createdAt);
       t._raw._changed = allColumns;
     }),
+    ...newPeople,
   ];
 }
 

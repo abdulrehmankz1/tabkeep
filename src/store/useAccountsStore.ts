@@ -34,6 +34,7 @@ import {
   type TransferItem,
 } from '../lib/accountBalance';
 import { showActionError } from '../lib/saveError';
+import { refreshPeopleForExpenses } from './expensePayerRefresh';
 import { showUndo } from './useSnackbarStore';
 
 interface AccountsState {
@@ -56,7 +57,7 @@ interface AccountsState {
   moveTransferToBin: (id: string) => Promise<void>;
   restoreTransfer: (id: string) => Promise<void>;
   permanentlyDeleteTransfer: (id: string) => Promise<void>;
-  setExpenseAccount: (expenseId: string, accountId: string) => Promise<void>;
+  setExpenseAccount: (expenseId: string, payerRef: string) => Promise<void>;
   clearExpenseAccount: (expenseId: string) => Promise<void>;
 }
 
@@ -153,17 +154,21 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
     await permanentlyDeleteTransfer(id);
     set((s) => ({ transfers: s.transfers.filter((x) => x.id !== id) }));
   },
-  setExpenseAccount: async (expenseId, accountId) => {
-    const link = await setExpenseAccountInDb(expenseId, accountId);
+  setExpenseAccount: async (expenseId, payerRef) => {
+    const previous = get().links.get(expenseId)?.accountId;
+    const link = await setExpenseAccountInDb(expenseId, payerRef);
     set((s) => ({ links: new Map(s.links).set(expenseId, link) }));
+    await refreshPeopleForExpenses([expenseId], [previous, payerRef]);
   },
   clearExpenseAccount: async (expenseId) => {
+    const previous = get().links.get(expenseId)?.accountId;
     await clearExpenseAccountInDb(expenseId);
     set((s) => {
       const links = new Map(s.links);
       links.delete(expenseId);
       return { links };
     });
+    await refreshPeopleForExpenses([expenseId], [previous]);
   },
 }));
 

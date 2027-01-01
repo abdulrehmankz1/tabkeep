@@ -81,6 +81,11 @@ jest.mock('../store/useAccountsStore', () => {
   return { useAccountsStore: (sel: (s: typeof state) => unknown) => sel(state) };
 });
 
+jest.mock('../store/usePeopleStore', () => {
+  const state = { people: [] };
+  return { usePeopleStore: (sel: (s: typeof state) => unknown) => sel(state) };
+});
+
 import ExpenseDetail from '../../app/expense/[id]';
 
 function render(): ReactTestRenderer {

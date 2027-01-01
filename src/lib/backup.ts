@@ -12,7 +12,11 @@ import { fetchAllExpensesRawWithIds, prepareReplaceAllExpenses } from '../db/rep
 import { fetchAllGoalsRaw, prepareReplaceAllGoals } from '../db/repositories/goals';
 import { fetchAllIncomesRaw, prepareReplaceAllIncomes } from '../db/repositories/incomes';
 import { fetchAllLogSheetsRaw, prepareReplaceAllLogSheets } from '../db/repositories/logSheets';
-import { fetchAllPeopleRaw, prepareReplaceAllPeople, snapshotEntries } from '../db/repositories/people';
+import {
+  fetchAllPeopleRawWithIds,
+  prepareReplaceAllPeople,
+  snapshotEntries,
+} from '../db/repositories/people';
 import { hydrateFinance } from '../store/financeHydration';
 import { useCategoriesStore } from '../store/useCategoriesStore';
 import { useExpensesStore } from '../store/useExpensesStore';
@@ -28,6 +32,7 @@ import {
   isValidBackupPayload,
   logSheetsForRestore,
 } from './backupPayload';
+import { packPayers, payerLinksForRestore, peopleForRestore } from './backupPayers';
 import { photoExists } from './logSheetPhotos';
 
 export { BackupPayload, isValidBackupPayload } from './backupPayload';
@@ -38,7 +43,7 @@ export async function createBackupPayload(): Promise<BackupPayload> {
   const [expenses, people, logSheets, accounts, transfers, expenseAccounts, incomes, goalData] =
     await Promise.all([
       fetchAllExpensesRawWithIds(),
-      fetchAllPeopleRaw(),
+      fetchAllPeopleRawWithIds(),
       fetchAllLogSheetsRaw(),
       fetchAllAccountsRaw(),
       fetchAllTransfersRaw(),
@@ -46,15 +51,10 @@ export async function createBackupPayload(): Promise<BackupPayload> {
       fetchAllIncomesRaw(),
       fetchAllGoalsRaw(),
     ]);
-  const linkByExpense = new Map(expenseAccounts.map((l) => [l.expenseId, l]));
   return {
     version: BACKUP_VERSION,
     createdAt: new Date().toISOString(),
-    expenses: expenses.map(({ id, ...raw }) => {
-      const link = linkByExpense.get(id);
-      return link ? { ...raw, accountId: link.accountId, accountLinkedAt: link.createdAt } : raw;
-    }),
-    people,
+    ...packPayers(expenses, people, expenseAccounts),
     logSheets,
     customCategories: useCategoriesStore.getState().customs,
     categoriesSeeded: true,
@@ -102,29 +102,37 @@ export async function importBackup(): Promise<'restored' | 'canceled'> {
     // One write + one batch so a failure leaves the existing data untouched.
     await database.write(async () => {
       const undoEntryChanges = await snapshotEntries();
-      const expenseOps = await prepareReplaceAllExpenses(data.expenses);
-      const created = data.expenses.length ? expenseOps.slice(-data.expenses.length) : [];
-      const finance = financeForRestore(
-        data,
-        created.map((m) => m.id),
-      );
-      const ops = [
-        ...expenseOps,
-        ...(logSheets ? await prepareReplaceAllLogSheets(logSheets) : []),
-        ...(finance
-          ? [
-              ...(await prepareReplaceAllAccounts(finance.accounts, finance.transfers)),
-              ...(await prepareReplaceAllIncomes(finance.incomes)),
-              ...(await prepareReplaceAllGoals(finance.goals, finance.goalEntries)),
-              ...(await prepareReplaceExpenseLinks(finance.expenseAccounts)),
-            ]
-          : []),
-        ...(await prepareReplaceAllPeople(data.people)),
-      ];
-      await database.batch(ops).catch((error) => {
+      try {
+        const expenseOps = await prepareReplaceAllExpenses(data.expenses);
+        const created = data.expenses.length ? expenseOps.slice(-data.expenses.length) : [];
+        const expenseIds = created.map((m) => m.id);
+        const finance = financeForRestore(data, expenseIds);
+        const peopleOps = await prepareReplaceAllPeople(peopleForRestore(data, expenseIds));
+        const personIds = data.people.length
+          ? peopleOps.slice(-data.people.length).map((m) => m.id)
+          : [];
+        const links = [
+          ...payerLinksForRestore(data, expenseIds, personIds),
+          ...(finance?.expenseAccounts ?? []),
+        ];
+        const ops = [
+          ...expenseOps,
+          ...peopleOps,
+          ...(logSheets ? await prepareReplaceAllLogSheets(logSheets) : []),
+          ...(finance
+            ? [
+                ...(await prepareReplaceAllAccounts(finance.accounts, finance.transfers)),
+                ...(await prepareReplaceAllIncomes(finance.incomes)),
+                ...(await prepareReplaceAllGoals(finance.goals, finance.goalEntries)),
+              ]
+            : []),
+          ...(finance || links.length ? await prepareReplaceExpenseLinks(links) : []),
+        ];
+        await database.batch(ops);
+      } catch (error) {
         undoEntryChanges();
         throw error;
-      });
+      }
     });
     useSettingsStore.setState({
       currencyCode: data.settings.currencyCode,

@@ -27,6 +27,7 @@ export interface AccountPickerSheetProps {
   excludeId?: string;
   title?: string;
   onAddAccount?: () => void;
+  footer?: ReactNode;
 }
 
 function PickerRow({
@@ -70,6 +71,7 @@ export function AccountPickerSheet({
   excludeId,
   title,
   onAddAccount,
+  footer,
 }: AccountPickerSheetProps) {
   const t = useT();
   const colors = useTheme();
@@ -154,6 +156,7 @@ export function AccountPickerSheet({
             </PickerRow>
           )}
         </Card>
+        {footer}
       </ScrollView>
     </BottomSheet>
   );
