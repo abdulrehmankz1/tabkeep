@@ -3,12 +3,16 @@ import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import {
   borderWidth,
   maxFontScale,
+  minTouchTarget,
   radius,
   spacing,
   textStyles,
   ThemeColors,
   useTheme,
 } from '../../theme';
+import { Icon } from '../icons';
+import { PressableScale } from '../motion/PressableScale';
+import { PRESS_SCALE_ROW } from '../motion/tokens';
 import { toneColor, TextTone } from './AppText';
 import { Tone } from './format';
 
@@ -23,6 +27,8 @@ export const SUMMARY_CARD = {
 
 const PREFIX_SCALE = 0.5;
 const TINT_RULE_OPACITY = 0.3;
+const PRESSED_OPACITY = 0.8;
+export const SUMMARY_ACTION_ICON = 16;
 
 export interface SummaryStat {
   key: string;
@@ -30,6 +36,12 @@ export interface SummaryStat {
   value: string;
   tone?: TextTone;
   accessibilityLabel?: string;
+}
+
+export interface SummaryAction {
+  label: string;
+  onPress: () => void;
+  accessibilityHint?: string;
 }
 
 export interface SummaryCardProps {
@@ -50,6 +62,7 @@ export interface SummaryCardProps {
   style?: StyleProp<ViewStyle>;
   testID?: string;
   layout?: 'stacked' | 'compact';
+  action?: SummaryAction;
 }
 
 export const COMPACT_SUMMARY = {
@@ -115,6 +128,7 @@ export function SummaryCard({
   style,
   testID,
   layout = 'stacked',
+  action,
 }: SummaryCardProps) {
   if (layout === 'compact') {
     return (
@@ -131,6 +145,7 @@ export function SummaryCard({
         accessibilityLabel={accessibilityLabel}
         style={style}
         testID={testID}
+        action={action}
       />
     );
   }
@@ -151,9 +166,82 @@ export function SummaryCard({
       accessibilityLabel={accessibilityLabel}
       style={style}
       testID={testID}
+      action={action}
     >
       {children}
     </StackedSummaryCard>
+  );
+}
+
+interface SummaryShellProps {
+  palette: Palette;
+  action?: SummaryAction;
+  accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+  children: ReactNode;
+}
+
+function SummaryShell({
+  palette,
+  action,
+  accessibilityLabel,
+  style,
+  testID,
+  children,
+}: SummaryShellProps) {
+  const cardStyle = [
+    styles.card,
+    { backgroundColor: palette.background, borderColor: palette.line },
+    style,
+  ];
+  if (!action) {
+    return (
+      <View
+        testID={testID}
+        accessible={accessibilityLabel ? true : undefined}
+        accessibilityLabel={accessibilityLabel}
+        style={cardStyle}
+      >
+        {children}
+      </View>
+    );
+  }
+  return (
+    <PressableScale
+      testID={testID}
+      onPress={action.onPress}
+      scaleTo={PRESS_SCALE_ROW}
+      dimTo={PRESSED_OPACITY}
+      accessibilityRole="button"
+      accessibilityLabel={[accessibilityLabel, action.label].filter(Boolean).join('. ')}
+      accessibilityHint={action.accessibilityHint}
+      style={[cardStyle, styles.touch]}
+    >
+      {children}
+      <View
+        style={[
+          styles.compactDivider,
+          { backgroundColor: palette.line },
+          palette.tinted && styles.tintRule,
+        ]}
+      />
+      <SummaryActionLabel label={action.label} palette={palette} />
+    </PressableScale>
+  );
+}
+
+function SummaryActionLabel({ label, palette }: { label: string; palette: Palette }) {
+  return (
+    <View style={styles.action}>
+      <Text
+        style={[textStyles.label, styles.actionLabel, { color: palette.eyebrow }]}
+        maxFontSizeMultiplier={maxFontScale.label}
+      >
+        {label}
+      </Text>
+      <Icon name="chevronright" size={SUMMARY_ACTION_ICON} color={palette.eyebrow} />
+    </View>
   );
 }
 
@@ -170,22 +258,19 @@ function CompactSummaryCard({
   accessibilityLabel,
   style,
   testID,
+  action,
 }: SummaryCardProps) {
   const colors = useTheme();
   const palette = summaryPalette(tone, colors);
   const hasStats = !!stats && stats.length > 0;
 
   return (
-    <View
+    <SummaryShell
       testID={testID}
-      accessible={accessibilityLabel ? true : undefined}
       accessibilityLabel={accessibilityLabel}
-      style={[
-        styles.card,
-        styles.compactCard,
-        { backgroundColor: palette.background, borderColor: palette.line },
-        style,
-      ]}
+      palette={palette}
+      action={action}
+      style={[styles.compactCard, style]}
     >
       <View style={styles.compactTop}>
         {!!leading && (
@@ -281,7 +366,7 @@ function CompactSummaryCard({
           </View>
         </>
       )}
-    </View>
+    </SummaryShell>
   );
 }
 
@@ -302,6 +387,7 @@ function StackedSummaryCard({
   accessibilityLabel,
   style,
   testID,
+  action,
 }: SummaryCardProps) {
   const colors = useTheme();
   const palette = summaryPalette(tone, colors);
@@ -313,15 +399,12 @@ function StackedSummaryCard({
   ];
 
   return (
-    <View
+    <SummaryShell
       testID={testID}
-      accessible={accessibilityLabel ? true : undefined}
       accessibilityLabel={accessibilityLabel}
-      style={[
-        styles.card,
-        { backgroundColor: palette.background, borderColor: palette.line },
-        style,
-      ]}
+      palette={palette}
+      action={action}
+      style={style}
     >
       <View style={styles.head}>
         {leading}
@@ -423,7 +506,7 @@ function StackedSummaryCard({
       )}
 
       {!!children && <View style={styles.extra}>{children}</View>}
-    </View>
+    </SummaryShell>
   );
 }
 
@@ -489,6 +572,15 @@ const styles = StyleSheet.create({
   },
   compactStatEnd: { justifyContent: 'flex-end' },
   compactStatValue: { flexShrink: 1, minWidth: 0 },
+  touch: { minHeight: minTouchTarget },
+  action: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginTop: COMPACT_SUMMARY.gap,
+  },
+  actionLabel: { flexShrink: 1 },
 });
 
 export { styles as summaryCardStyles };

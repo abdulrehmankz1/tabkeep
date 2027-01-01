@@ -1,21 +1,28 @@
 import { Model, Q } from '@nozbe/watermelondb';
+import randomId from '@nozbe/watermelondb/utils/common/randomId';
 import { MockPerson, PersonEntry } from '../../data/mockPeople';
 import { isExpiredInBin } from '../../lib/bin';
 import { formatDisplayTime, isoDateFor } from '../../lib/dateGroup';
-import { mayHaveSentDeletion } from '../../lib/sync/sentDeletions';
+import { incomingEntryId } from '../../lib/incomingEntryId';
 import { forgetTombstone } from '../../lib/sync/tombstones';
 import { database } from '../index';
 import Person from '../models/Person';
 import Transaction from '../models/Transaction';
 import {
-  findDeletedMovement,
   findMovement,
   movementAccountId,
+  planMovementRestore,
   planMovementUpdate,
   planNewMovement,
-  prepareNewMovement,
 } from './entryMovements';
-import { prepareRevive } from './revive';
+import { findPresent } from './findPresent';
+import {
+  claimAllColumns,
+  findDeletedRecord,
+  planReuseId,
+  reviveForReplace,
+} from './revive';
+import { upsertOps } from './upsert';
 
 export interface NewEntryInput {
   amount: number; // integer paisas
@@ -26,6 +33,7 @@ export interface NewEntryInput {
 }
 
 export interface RawEntryRecord {
+  id?: string;
   amount: number;
   direction: 'gave' | 'received';
   note?: string;
@@ -41,7 +49,7 @@ export interface RawPersonRecord {
   entries: RawEntryRecord[];
 }
 
-export type RestorableEntryRecord = RawEntryRecord & { id?: string; accountId?: string };
+export type RestorableEntryRecord = RawEntryRecord & { accountId?: string };
 export type RestorablePersonRecord = Omit<RawPersonRecord, 'entries'> & {
   entries: RestorableEntryRecord[];
 };
@@ -238,59 +246,79 @@ export interface RestorableEntry {
   occurredAt: number;
 }
 
+async function canHoldEntry(personId: string): Promise<boolean> {
+  const person = await findPresent<Person>('people', personId);
+  return person !== undefined && person.deletedAt === undefined;
+}
+
 export async function restoreEntryRecord(personId: string, entry: RestorableEntry): Promise<boolean> {
   let restored = false;
-  let undeleted = false;
   await database.write(async () => {
-    let person: Person;
-    try {
-      person = await people().find(personId);
-    } catch {
-      return;
-    }
-    if (person.deletedAt !== undefined) return;
-    let existing: Transaction | undefined;
-    try {
-      existing = await transactions().find(entry.id);
-    } catch {
-      existing = undefined;
-    }
-    if (existing && existing.personId !== personId) return;
-    if (existing && existing._raw._status !== 'deleted') return;
-    const deleted = deletedEntries.get(entry.id);
-    if (existing && !mayHaveSentDeletion(entry.id)) {
-      const movement = await findDeletedMovement(entry.id);
-      await database.batch(
-        prepareRevive(existing),
-        ...(movement ? [prepareRevive(movement)] : []),
-      );
-      deletedEntries.delete(entry.id);
-      restored = true;
-      undeleted = true;
-      return;
-    }
-    if (!deleted) return;
-    assertPaisas(entry.amount);
-    const created = transactions().prepareCreate((t) => {
+    if (!(await canHoldEntry(personId))) return;
+    if (await findPresent<Transaction>('transactions', entry.id)) return;
+    const deleted = await findDeletedRecord<Transaction>('transactions', entry.id);
+    if (deleted && deleted.personId !== personId) return;
+    if (!deleted) assertPaisas(entry.amount);
+    const remembered = deletedEntries.get(entry.id);
+    const prepareEntry = await planReuseId<Transaction>('transactions', entry.id);
+    const movement = await planMovementRestore(entry.id, remembered?.accountId);
+    const record = prepareEntry((t) => {
+      if (deleted) return;
       t.personId = personId;
       t.amount = entry.amount;
       t.direction = entry.direction;
       t.note = entry.note;
       t.occurredAt = new Date(entry.occurredAt);
-      t.createdAt = new Date(deleted.createdAt);
+      t.createdAt = new Date(remembered?.createdAt ?? entry.occurredAt);
     });
-    await database.batch(
-      created,
-      ...(deleted.accountId ? [prepareNewMovement(created, deleted.accountId)] : []),
-    );
-    deletedEntries.delete(entry.id);
+    await database.batch(record, ...movement.prepare(record));
     restored = true;
   });
-  if (undeleted) {
-    await forgetTombstone(database, 'transactions', entry.id);
-    await forgetTombstone(database, 'transfers', entry.id);
-  }
-  return restored;
+  if (!restored) return false;
+  deletedEntries.delete(entry.id);
+  await forgetTombstone(database, 'transactions', entry.id);
+  await forgetTombstone(database, 'transfers', entry.id);
+  return true;
+}
+
+export interface IncomingEntryInput {
+  amount: number;
+  direction: 'gave' | 'received';
+  note?: string;
+  occurredAt: number;
+}
+
+export { incomingEntryId };
+
+export async function addIncomingEntryRecord(
+  personId: string,
+  requestId: string,
+  input: IncomingEntryInput,
+): Promise<'added' | 'alreadyAdded'> {
+  if (!requestId) throw new Error('Request id is required.');
+  validatePatch(input);
+  const id = incomingEntryId(requestId);
+  let added = false;
+  await database.write(async () => {
+    if (await findPresent<Transaction>('transactions', id)) return;
+    const person = await people().find(personId);
+    if (person.deletedAt !== undefined) throw new Error('Person is in the bin.');
+    const prepareEntry = await planReuseId<Transaction>('transactions', id);
+    const movement = await planMovementUpdate(id, undefined);
+    const record = prepareEntry((t) => {
+      t.personId = personId;
+      t.amount = input.amount;
+      t.direction = input.direction;
+      t.note = input.note?.trim() || undefined;
+      t.occurredAt = new Date(input.occurredAt);
+      t.createdAt = new Date();
+    });
+    await database.batch(record, ...movement.prepare(record));
+    added = true;
+  });
+  if (!added) return 'alreadyAdded';
+  await forgetTombstone(database, 'transactions', id);
+  return 'added';
 }
 
 export async function movePersonToBin(id: string): Promise<void> {
@@ -374,37 +402,56 @@ export async function fetchAllPeopleRaw(): Promise<RawPersonRecord[]> {
   }));
 }
 
+const REUSABLE_ENTRY_ID = /^[\w-]{1,200}$/;
+
+interface EntryToRestore {
+  id: string;
+  personId: string;
+  entry: RawEntryRecord;
+}
+
+function entriesToRestore(records: RestorablePersonRecord[], personIds: string[]): EntryToRestore[] {
+  const used = new Set<string>();
+  return records.flatMap((person, i) =>
+    person.entries.map((entry) => {
+      const reusable = !!entry.id && REUSABLE_ENTRY_ID.test(entry.id) && !used.has(entry.id);
+      const id = reusable ? entry.id! : randomId();
+      used.add(id);
+      return { id, personId: personIds[i], entry };
+    }),
+  );
+}
+
 // Prepared ops that wipe and recreate all people and entries, people last; run inside a database.write via database.batch.
 export async function prepareReplaceAllPeople(records: RestorablePersonRecord[]): Promise<Model[]> {
+  const personIds = records.map(() => randomId());
+  const newEntries = entriesToRestore(records, personIds);
+  const reusedIds = newEntries.filter((e) => e.id === e.entry.id).map((e) => e.id);
   const [existingPeople, existingEntries] = await Promise.all([
     people().query().fetch(),
     transactions().query().fetch(),
   ]);
-  const newPeople = records.map((input) =>
+  const revivedEntries = await reviveForReplace<Transaction>('transactions', reusedIds);
+  const newPeople = records.map((input, i) =>
     people().prepareCreate((p) => {
+      p._raw.id = personIds[i];
       p.name = input.name;
       p.phone = input.phone;
       p.createdAt = new Date(input.createdAt);
       p.deletedAt = input.deletedAt;
     }),
   );
-  const newEntries = records.flatMap((input, i) =>
-    input.entries.map((entry) =>
-      transactions().prepareCreate((t) => {
-        if (entry.id) t._raw.id = entry.id;
-        t.personId = newPeople[i].id;
-        t.amount = entry.amount;
-        t.direction = entry.direction;
-        t.note = entry.note;
-        t.occurredAt = new Date(entry.occurredAt);
-        t.createdAt = new Date(entry.createdAt);
-      }),
-    ),
-  );
   return [
     ...existingPeople.map((r) => r.prepareDestroyPermanently()),
-    ...existingEntries.map((r) => r.prepareDestroyPermanently()),
-    ...newEntries,
+    ...upsertOps(transactions(), [...existingEntries, ...revivedEntries], newEntries, (t, { personId, entry }) => {
+      t.personId = personId;
+      t.amount = entry.amount;
+      t.direction = entry.direction;
+      t.note = entry.note;
+      t.occurredAt = new Date(entry.occurredAt);
+      t.createdAt = new Date(entry.createdAt);
+      claimAllColumns(t);
+    }),
     ...newPeople,
   ];
 }

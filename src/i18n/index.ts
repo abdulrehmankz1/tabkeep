@@ -21,6 +21,7 @@ import enLogsheets from './locales/en/logsheets';
 import enNav from './locales/en/nav';
 import enPeople from './locales/en/people';
 import enReports from './locales/en/reports';
+import enRequests from './locales/en/requests';
 import enSettings from './locales/en/settings';
 import urAbout from './locales/ur/about';
 import urAccount from './locales/ur/account';
@@ -42,6 +43,7 @@ import urLogsheets from './locales/ur/logsheets';
 import urNav from './locales/ur/nav';
 import urPeople from './locales/ur/people';
 import urReports from './locales/ur/reports';
+import urRequests from './locales/ur/requests';
 import urSettings from './locales/ur/settings';
 
 export type { Language };
@@ -66,6 +68,7 @@ export const NAMESPACES = {
     dates: enDates,
     home: enHome,
     reports: enReports,
+    requests: enRequests,
     expenses: enExpenses,
     categories: enCategories,
     accounts: enAccounts,
@@ -89,6 +92,7 @@ export const NAMESPACES = {
     dates: urDates,
     home: urHome,
     reports: urReports,
+    requests: urRequests,
     expenses: urExpenses,
     categories: urCategories,
     accounts: urAccounts,

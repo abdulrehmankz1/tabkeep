@@ -70,6 +70,7 @@ function isValidExpense(v: unknown): boolean {
 function isValidEntry(v: unknown): boolean {
   return (
     isRecord(v) &&
+    isOptString(v.id) &&
     isInt(v.amount) &&
     (v.amount as number) >= 0 &&
     (v.direction === 'gave' || v.direction === 'received') &&

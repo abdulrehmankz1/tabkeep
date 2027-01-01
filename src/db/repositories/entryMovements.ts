@@ -1,12 +1,13 @@
 import type { Model } from '@nozbe/watermelondb';
 import { movementFromTransfer, movementSides } from '../../lib/entryMovement';
 import { payerPersonId } from '../../lib/expensePayer';
+import { forgetTombstone, markRevived } from '../../lib/sync/tombstones';
 import { database } from '../index';
 import Account from '../models/Account';
 import Transaction from '../models/Transaction';
 import Transfer from '../models/Transfer';
 import { findAllPresent, findPresent } from './findPresent';
-import { prepareRevive } from './revive';
+import { claimAllColumns, findDeletedRecord, findDeletedRecords, planReuseId } from './revive';
 
 export type MovementEntry = Pick<
   Transaction,
@@ -18,16 +19,20 @@ export interface MovementPlan {
   recreates: boolean;
 }
 
+export type PulledMovement = Pick<Transfer, 'id' | 'fromAccountId' | 'toAccountId' | 'deletedAt'>;
+
 export interface MovementCandidates {
   entryIds: readonly string[];
   deletedEntryIds: readonly string[];
+  returnedEntryIds: readonly string[];
+  pulledMovements: readonly PulledMovement[];
 }
 
 const transfers = () => database.get<Transfer>('transfers');
 
 export const findMovement = (entryId: string) => findPresent<Transfer>('transfers', entryId);
 
-export function movementAccountId(record: Transfer | undefined): string | undefined {
+export function movementAccountId(record: PulledMovement | undefined): string | undefined {
   return record && record.deletedAt === undefined
     ? movementFromTransfer(record)?.accountId
     : undefined;
@@ -72,20 +77,36 @@ function matches(record: Transfer, entry: MovementEntry, accountId: string): boo
 
 const prepareClear = (record: Transfer) => record.prepareUpdate((t) => (t.deletedAt = Date.now()));
 
-export function prepareNewMovement(entry: MovementEntry, accountId: string): Transfer {
-  return transfers().prepareCreate((t) => {
-    t._raw.id = entry.id;
-    assign(t, entry, accountId);
-    t.createdAt = entry.createdAt.getTime();
-  });
+function assignNew(record: Transfer, entry: MovementEntry, accountId: string) {
+  assign(record, entry, accountId);
+  record.createdAt = entry.createdAt.getTime();
 }
 
+const NO_MOVEMENT: MovementPlan = { prepare: () => [], recreates: false };
+
 export async function planNewMovement(accountId: string | null | undefined): Promise<MovementPlan> {
-  if (accountId === undefined || accountId === null) return { prepare: () => [], recreates: false };
+  if (accountId === undefined || accountId === null) return NO_MOVEMENT;
   await assertPickableAccount(accountId);
   return {
-    prepare: (entry) => (entry.amount > 0 ? [prepareNewMovement(entry, accountId)] : []),
+    prepare: (entry) => {
+      if (entry.amount <= 0) return [];
+      return [
+        transfers().prepareCreate((t) => {
+          t._raw.id = entry.id;
+          assignNew(t, entry, accountId);
+        }),
+      ];
+    },
     recreates: false,
+  };
+}
+
+async function planMovementRecreate(entryId: string, accountId: string): Promise<MovementPlan> {
+  const prepareMovement = await planReuseId<Transfer>('transfers', entryId);
+  return {
+    prepare: (entry) =>
+      entry.amount > 0 ? [prepareMovement((t) => assignNew(t, entry, accountId))] : [],
+    recreates: true,
   };
 }
 
@@ -102,38 +123,94 @@ export async function planMovementUpdate(
     await assertNotFromExpense(entryId);
     await assertPickableAccount(accountId);
   }
-  const deleted = record ? undefined : await findDeletedMovement(entryId);
+  if (!record) return planMovementRecreate(entryId, accountId);
   return {
-    prepare: (entry) => {
-      const write = (t: Transfer) => assign(t, entry, accountId);
-      if (record) return [record.prepareUpdate(write)];
-      return [deleted ? prepareRevive(deleted, write) : prepareNewMovement(entry, accountId)];
-    },
-    recreates: !record,
+    prepare: (entry) => [record.prepareUpdate((t) => assign(t, entry, accountId))],
+    recreates: false,
   };
 }
 
-export async function findDeletedMovement(entryId: string): Promise<Transfer | undefined> {
-  const deletedIds = await database.adapter.getDeletedRecords('transfers');
-  return deletedIds.includes(entryId) ? transfers().find(entryId) : undefined;
+export async function planMovementRestore(
+  entryId: string,
+  rememberedAccountId: string | undefined,
+): Promise<MovementPlan> {
+  const record = await findMovement(entryId);
+  if (record) return { prepare: (entry) => prepareMatch(record, entry), recreates: false };
+  const deleted = await findDeletedRecord<Transfer>('transfers', entryId);
+  const accountId = rememberedAccountId ?? movementAccountId(deleted);
+  return accountId ? planMovementRecreate(entryId, accountId) : NO_MOVEMENT;
 }
 
-export async function reconcileEntryMovements({
-  entryIds,
-  deletedEntryIds,
-}: MovementCandidates): Promise<void> {
+function prepareCleared(record: Transfer, entry: MovementEntry, accountId: string): Model[] {
+  const isMovement = movementFromTransfer(record) !== undefined;
+  if (record.deletedAt !== undefined && isMovement) return [];
+  return [
+    record.prepareUpdate((t) => {
+      if (!isMovement) Object.assign(t, movementSides(entry.direction, accountId, entry.personId));
+      t.deletedAt ??= Date.now();
+    }),
+  ];
+}
+
+function prepareMatch(record: Transfer, entry: MovementEntry): Model[] {
+  const accountId = recordedAccountId(record, entry.direction);
+  if (!accountId) return [record.prepareMarkAsDeleted()];
+  if (record.deletedAt !== undefined || entry.amount <= 0)
+    return prepareCleared(record, entry, accountId);
+  return matches(record, entry, accountId)
+    ? []
+    : [record.prepareUpdate((t) => assign(t, entry, accountId))];
+}
+
+export async function prepareMovementsOfEntries(
+  entries: readonly MovementEntry[],
+): Promise<Model[]> {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const movements = (await transfers().query().fetch()).filter((t) => movementFromTransfer(t));
+  const keptIds = movements.map((t) => t.id).filter((id) => byId.has(id));
+  await markRevived(database, 'transfers', keptIds);
+  return movements.flatMap((record) => {
+    const entry = byId.get(record.id);
+    if (!entry) return [record.prepareDestroyPermanently()];
+    const ops = prepareMatch(record, entry);
+    if (ops.length) claimAllColumns(record);
+    return ops;
+  });
+}
+
+async function planReturnedMovements(
+  { returnedEntryIds, pulledMovements }: MovementCandidates,
+  entries: ReadonlyMap<string, Transaction>,
+  expenses: ReadonlyMap<string, Model>,
+): Promise<{ id: string; prepare: () => Model[] }[]> {
+  if (returnedEntryIds.length === 0) return [];
+  const pulled = new Map(pulledMovements.map((m) => [m.id, m]));
+  const plans = [];
+  for (const record of await findDeletedRecords<Transfer>('transfers', returnedEntryIds)) {
+    const { id } = record;
+    const entry = entries.get(id);
+    const accountId = movementAccountId(pulled.get(id) ?? record);
+    if (!entry || !accountId || expenses.has(id)) continue;
+    const plan = await planMovementRecreate(id, accountId);
+    plans.push({ id, prepare: () => plan.prepare(entry) });
+  }
+  return plans;
+}
+
+export async function reconcileEntryMovements(candidates: MovementCandidates): Promise<void> {
+  const { entryIds, deletedEntryIds } = candidates;
   const ids = Array.from(new Set([...entryIds, ...deletedEntryIds]));
   if (ids.length === 0) return;
+  const returned: string[] = [];
   await database.write(async () => {
     const records = await findAllPresent<Transfer>('transfers', ids);
-    if (records.size === 0) return;
-    const found = [...records.keys()];
-    const entries = await findAllPresent<Transaction>('transactions', found);
-    const expenses = await findAllPresent('expenses', found);
+    const entries = await findAllPresent<Transaction>('transactions', ids);
+    const expenses = await findAllPresent('expenses', ids);
     const people = await findAllPresent(
       'people',
       [...records.values()].flatMap((r) => movementFromTransfer(r)?.personId ?? []),
     );
+    const returning = await planReturnedMovements(candidates, entries, expenses);
     const removed = new Set(deletedEntryIds);
 
     const ops = [...records.values()].flatMap((record): Model[] => {
@@ -144,13 +221,11 @@ export async function reconcileEntryMovements({
         return removed.has(record.id) && !personGone ? [record.prepareMarkAsDeleted()] : [];
       }
       if (expenses.has(record.id)) return [record.prepareMarkAsDeleted()];
-      if (record.deletedAt !== undefined) return [];
-      const accountId = recordedAccountId(record, entry.direction);
-      if (!accountId || entry.amount <= 0) return [prepareClear(record)];
-      return matches(record, entry, accountId)
-        ? []
-        : [record.prepareUpdate((t) => assign(t, entry, accountId))];
+      return prepareMatch(record, entry);
     });
+    ops.push(...returning.flatMap((plan) => plan.prepare()));
     if (ops.length) await database.batch(ops);
+    returned.push(...returning.map((plan) => plan.id));
   });
+  for (const id of returned) await forgetTombstone(database, 'transfers', id);
 }

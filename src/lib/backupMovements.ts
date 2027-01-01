@@ -60,7 +60,7 @@ export function isDeletedPersonMovement(
   );
 }
 
-export function movementsForRestore(
+function movementsForRestore(
   people: readonly RestorablePersonRecord[],
   { personIds, entryIds }: RestoredIds,
   accountIds: ReadonlySet<string>,
@@ -83,4 +83,16 @@ export function movementsForRestore(
       },
     ];
   });
+}
+
+export function transfersForRestore(
+  { accounts, transfers }: { accounts: readonly { id: string }[]; transfers: RawTransferRecord[] },
+  people: readonly RestorablePersonRecord[],
+  ids: RestoredIds,
+): RawTransferRecord[] {
+  const entryIds = new Set(ids.entryIds);
+  return [
+    ...movementsForRestore(people, ids, new Set(accounts.map((a) => a.id))),
+    ...transfers.filter((t) => !entryIds.has(t.id) || !movementFromTransfer(t)),
+  ];
 }

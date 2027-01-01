@@ -64,7 +64,7 @@ export function packPayers(
       const expenseIndex = expenseIndexes.get(id);
       return expenseIndex !== undefined && packedExpenses[expenseIndex].paidByPerson === personIndex
         ? { ...entry, expenseIndex }
-        : entry;
+        : { id, ...entry };
     }),
   }));
 
@@ -86,6 +86,7 @@ function derivedEntry(
 
 function plainEntry(entry: BackupEntryRecord): RestorableEntryRecord {
   return {
+    ...(entry.id ? { id: entry.id } : {}),
     amount: entry.amount,
     direction: entry.direction,
     note: entry.note,

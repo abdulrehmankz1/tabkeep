@@ -25,6 +25,7 @@ import Person from '../models/Person';
 import Transfer from '../models/Transfer';
 import { removeLedgerEntry, writeWithExpenseLedger } from './expenseLedger';
 import { assertPositivePaisas } from './incomes';
+import { claimAllColumns, reviveForReplace } from './revive';
 import { upsertOps } from './upsert';
 
 export interface NewAccountInput {
@@ -547,6 +548,11 @@ export async function prepareReplaceAllAccounts(
     transfers().query().fetch(),
   ]);
   const fresh = uniqueById(accountRecords);
+  const freshTransfers = uniqueById(transferRecords);
+  const movementIds = new Set(
+    freshTransfers.filter((t) => movementFromTransfer(t)).map((t) => t.id),
+  );
+  const revivedTransfers = await reviveForReplace<Transfer>('transfers', [...movementIds]);
   const usable = fresh.filter((a) => !a.deletedAt && !a.archived);
   const defaultId = usable.find((a) => a.isDefault)?.id ?? usable[0]?.id;
   const writeAccount = (a: Account, input: RawAccountRecord) => {
@@ -571,10 +577,16 @@ export async function prepareReplaceAllAccounts(
     t.occurredAt = input.occurredAt;
     t.createdAt = input.createdAt;
     t.deletedAt = input.deletedAt ?? undefined;
+    if (movementIds.has(input.id)) claimAllColumns(t);
   };
   return [
     ...upsertOps(accounts(), existingAccounts, fresh, writeAccount),
-    ...upsertOps(transfers(), existingTransfers, uniqueById(transferRecords), writeTransfer),
+    ...upsertOps(
+      transfers(),
+      [...existingTransfers, ...revivedTransfers],
+      freshTransfers,
+      writeTransfer,
+    ),
   ];
 }
 

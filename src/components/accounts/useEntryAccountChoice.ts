@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import { defaultAccountId, type ExpenseLink, type TransferItem } from '../../lib/accountBalance';
+import {
+  type AccountItem,
+  defaultAccountId,
+  type ExpenseLink,
+  type TransferItem,
+} from '../../lib/accountBalance';
 import { movementFromTransfer } from '../../lib/entryMovement';
 import { lastUsedAccountId, usableOr } from '../../lib/incomeForm';
 import { useEntryAccountId } from '../../store/entryAccounts';
@@ -32,17 +37,32 @@ function suggestedAccountId(): string | undefined {
   return usableOr(accounts, lastUsed, undefined);
 }
 
-export function useEntryAccountChoice(entryId: string | undefined): EntryAccountChoice {
+function startedBy(
+  accounts: readonly AccountItem[],
+  accountId: string | undefined,
+  at: number,
+): string | undefined {
+  const account = accounts.find((a) => a.id === accountId);
+  return account && at >= account.balanceStartAt ? account.id : undefined;
+}
+
+export function useEntryAccountChoice(
+  entryId: string | undefined,
+  date: Date,
+): EntryAccountChoice {
   const storedId = useEntryAccountId(entryId);
   const defaultId = useAccountsStore((s) =>
     usableOr(s.accounts, defaultAccountId(s.accounts), undefined),
   );
   const isExpense = useExpensesStore((s) => !!entryId && s.expenses.some((e) => e.id === entryId));
   const [suggestedId] = useState(suggestedAccountId);
+  const preselectedId = useAccountsStore((s) =>
+    startedBy(s.accounts, suggestedId ?? defaultId, date.getTime()),
+  );
   const [choice, choose] = useState<string | null>();
 
   if (!entryId) {
-    const accountId = choice === undefined ? (suggestedId ?? defaultId) : choice;
+    const accountId = choice === undefined ? preselectedId : choice;
     return { available: true, accountId, savedValue: accountId, choose };
   }
   const changed = !isExpense && choice !== undefined && choice !== (storedId ?? null);

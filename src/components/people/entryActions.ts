@@ -1,11 +1,12 @@
 import type { IconName } from '../icons';
 
 export interface EntryActionOption {
-  key: 'edit' | 'delete';
+  key: 'edit' | 'delete' | 'request' | 'requestCancel';
   icon: IconName;
   title: string;
   body: string;
   destructive: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }
 

@@ -72,7 +72,7 @@ describe('expense form helpers', () => {
 });
 
 describe('backup payers', () => {
-  it('packs payers as indexes without ids or person refs', () => {
+  it('packs payers as indexes without expense ids or person refs', () => {
     const packed = packPayers(
       [
         { id: 'e0', ...expense() },
@@ -103,7 +103,7 @@ describe('backup payers', () => {
     expect(packed.expenses[2]).toEqual(
       expense({ paidByDeletedPerson: true, accountLinkedAt: 7 }),
     );
-    expect(packed.people[1].entries).toEqual([entry(1), entry()]);
+    expect(packed.people[1].entries).toEqual([entry(1), { ...entry(), id: 'own' }]);
     expect(JSON.stringify(packed)).not.toContain('person:');
   });
 
@@ -137,10 +137,13 @@ describe('backup payers', () => {
     ]);
   });
 
-  it('never trusts an id found in the file', () => {
-    const forged = { ...entry(), id: 'forged' };
-    const [restored] = peopleForRestore({ expenses: [], people: [person('A', [forged])] }, []);
-    expect(restored.entries[0]).not.toHaveProperty('id');
+  it('keeps the id of an ordinary entry but never uses it for an expense entry', () => {
+    const payload = {
+      expenses: [expense({ paidByPerson: 0 })],
+      people: [person('A', [{ ...entry(0), id: 'forged' }, { ...entry(), id: 'own' }])],
+    };
+    const [restored] = peopleForRestore(payload, ['new']);
+    expect(restored.entries.map((e) => e.id)).toEqual(['new', 'own']);
   });
 
   it('adds a missing entry for a live expense and none for a binned one', () => {

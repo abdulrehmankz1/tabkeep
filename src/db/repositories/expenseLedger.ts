@@ -12,6 +12,7 @@ import ExpenseAccount from '../models/ExpenseAccount';
 import Person from '../models/Person';
 import Transaction from '../models/Transaction';
 import { findPresent } from './findPresent';
+import { findDeletedRecord, prepareRevive } from './revive';
 
 interface LedgerTarget extends PayerLedgerFields {
   personId: string;
@@ -75,11 +76,9 @@ function assign(entry: Transaction, target: LedgerTarget) {
 }
 
 async function addEntry(expenseId: string, target: LedgerTarget): Promise<void> {
-  const deletedIds = await database.adapter.getDeletedRecords('transactions');
-  if (deletedIds.includes(expenseId)) {
-    const entry = await transactions().find(expenseId);
-    entry._raw._status = 'updated';
-    await entry.update((t) => assign(t, target));
+  const deleted = await findDeletedRecord<Transaction>('transactions', expenseId);
+  if (deleted) {
+    await database.batch(prepareRevive(deleted, (t) => assign(t, target)));
     return;
   }
   await transactions().create((t) => {

@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { Text } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import { act, create, ReactTestInstance, ReactTestRenderer } from 'react-test-renderer';
 
 const mockSafePush = jest.fn();
@@ -34,6 +34,8 @@ jest.mock('../components/ExpressionAmount', () => ({ ExpressionAmount: () => nul
 import AddTransaction from '../../app/add-transaction';
 import TransferScreen from '../../app/transfer';
 import { AccountActivityList, AccountPickerChip } from '../components/accounts';
+import { DateTimeChips } from '../components/composer/DateTimeChips';
+import { NoteField } from '../components/composer/NoteField';
 import { useFinanceBin } from '../components/bin/FinanceBin';
 import { groupEntriesByMonth } from '../components/people/personStats';
 import { PersonTimeline } from '../components/people/PersonTimeline';
@@ -48,6 +50,7 @@ import { useExpensesStore } from '../store/useExpensesStore';
 import { useIncomeStore } from '../store/useIncomeStore';
 import { usePeopleStore } from '../store/usePeopleStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { minTouchTarget } from '../theme';
 
 const AT = new Date(2026, 0, 5, 13).getTime();
 const mockAddEntry = jest.fn();
@@ -263,6 +266,96 @@ describe('account chip on a new entry', () => {
     seed();
     expect(chip(composer({ direction: 'gave' }))).toBe(chipFor('Cash se'));
     expect(chip(composer({ direction: 'received' }))).toBe(chipFor('Cash mein'));
+  });
+});
+
+describe('account chip placement', () => {
+  const LONG_NAME = 'Meezan Bank Savings Karachi 12';
+
+  it.each([
+    ['new', { direction: 'gave', amount: '50000' }],
+    ['edited', { entryId: 'e1' }],
+  ])('stays outside the scrolling fields of a %s entry', (_state, params) => {
+    seed({
+      accounts: [{ ...CASH, name: LONG_NAME }],
+      transfers: [movement('e1', 'gave', 'cash')],
+    });
+    const r = composer(params as Record<string, string>);
+    const fields = r.root.findByType(ScrollView);
+    expect(fields.findAllByType(NoteField)).toHaveLength(1);
+    expect(fields.findAllByType(DateTimeChips)).toHaveLength(1);
+    expect(fields.findAll((n) => n.props.testID === 'entry-account-chip')).toHaveLength(0);
+    expect(byTestId(r, 'entry-account-chip')).toHaveLength(1);
+  });
+
+  it('shrinks a long name instead of the close button, title or touch target', () => {
+    seed({ accounts: [{ ...CASH, name: LONG_NAME }], transfers: [movement('e1', 'gave', 'cash')] });
+    const r = composer({ entryId: 'e1' });
+    const chipStyle = StyleSheet.flatten(byTestId(r, 'entry-account-chip')[0].props.style);
+    expect(chipStyle.flexShrink).toBe(1);
+    expect(chipStyle.minHeight).toBeGreaterThanOrEqual(minTouchTarget);
+    const label = r.root.findAll(
+      (n) => n.type === Text && n.props.children === `From ${LONG_NAME}`,
+    )[0];
+    expect(label.props.numberOfLines).toBe(1);
+    const title = r.root.findAll(
+      (n) => n.type === Text && n.props.children === t('expenses.tx.editTitle'),
+    )[0];
+    expect(StyleSheet.flatten(title.props.style).flexShrink).toBe(0);
+  });
+});
+
+describe('an entry dated before the account starts', () => {
+  const START = new Date(2026, 0, 10, 9).getTime();
+  const STARTED = { ...CASH, balanceStartAt: START };
+  const none = () => chipFor(t('expenses.tx.account.none'));
+  const setDate = (r: ReactTestRenderer, at: number) =>
+    act(() => r.root.findByType(DateTimeChips).props.onChange(new Date(at)));
+
+  it('defaults to no account and back again as the date changes', async () => {
+    seed({ accounts: [STARTED, BANK] });
+    const r = composer({ direction: 'gave', amount: '50000' });
+    expect(chip(r)).toBe(chipFor('From Cash'));
+    setDate(r, START);
+    expect(chip(r)).toBe(chipFor('From Cash'));
+    setDate(r, START - 1);
+    expect(chip(r)).toBe(none());
+    await save(r);
+    expect(added().accountId).toBeUndefined();
+  });
+
+  it('applies to the last used account too', () => {
+    seed({
+      accounts: [CASH, { ...BANK, balanceStartAt: START }],
+      transfers: [movement('old', 'gave', 'bank')],
+    });
+    const r = composer({ direction: 'received' });
+    expect(chip(r)).toBe(chipFor('Into Bank'));
+    setDate(r, START - 1);
+    expect(chip(r)).toBe(none());
+  });
+
+  it.each([
+    ['before', true],
+    ['after', false],
+  ])('keeps an account picked %s the date changes', async (_when, pickFirst) => {
+    seed({ accounts: [STARTED] });
+    const r = composer({ direction: 'gave', amount: '50000' });
+    if (pickFirst) await pick(r, 'account-option-cash');
+    setDate(r, START - 1);
+    if (!pickFirst) await pick(r, 'account-option-cash');
+    expect(chip(r)).toBe(chipFor('From Cash'));
+    await save(r);
+    expect(added().accountId).toBe('cash');
+  });
+
+  it('leaves the stored account of an existing entry alone', async () => {
+    seed({ accounts: [STARTED], transfers: [movement('e1', 'gave', 'cash')] });
+    const r = composer({ entryId: 'e1' });
+    setDate(r, START - 1);
+    expect(chip(r)).toBe(chipFor('From Cash'));
+    await save(r);
+    expect(patched().accountId).toBeUndefined();
   });
 });
 

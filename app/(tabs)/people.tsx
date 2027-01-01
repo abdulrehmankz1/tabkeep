@@ -17,6 +17,7 @@ import {
   SectionHead,
   SurfaceCard,
 } from '../../src/components/people/kit';
+import { peopleMonthRoute } from '../../src/components/people/monthView';
 import { PeopleListRow } from '../../src/components/people/PeopleListRow';
 import {
   buildSections,
@@ -197,6 +198,12 @@ export default function People() {
                     onPress={() => addEntry('received')}
                   />
                 </View>
+                <PillButton
+                  size="sm"
+                  icon="calendar"
+                  label={t('people.month.open')}
+                  onPress={() => safePush(peopleMonthRoute())}
+                />
               </View>
             }
             ItemSeparatorComponent={SectionGap}

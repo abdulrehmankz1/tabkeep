@@ -84,7 +84,7 @@ export default function AddTransaction() {
   const [entryDirection, setEntryDirection] = useState<'gave' | 'received'>(
     editDefaults?.direction ?? (direction === 'gave' ? 'gave' : 'received'),
   );
-  const account = useEntryAccountChoice(entryId);
+  const account = useEntryAccountChoice(entryId, date);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saved, setSaved] = useState(false);
   const [baseBalance, setBaseBalance] = useState<number | null>(null);
@@ -205,6 +205,14 @@ export default function AddTransaction() {
           >
             {t('expenses.tx.editTitle')}
           </AppText>
+        )}
+        {account.available && (
+          <EntryAccountChip
+            direction={entryDirection}
+            value={account.accountId}
+            onChange={account.choose}
+            style={styles.headerChip}
+          />
         )}
       </View>
 
@@ -334,15 +342,7 @@ export default function AddTransaction() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <DateTimeChips date={date} onChange={setDate}>
-          {account.available && (
-            <EntryAccountChip
-              direction={entryDirection}
-              value={account.accountId}
-              onChange={account.choose}
-            />
-          )}
-        </DateTimeChips>
+        <DateTimeChips date={date} onChange={setDate} />
 
         <NoteField
           ref={noteRef}
@@ -401,11 +401,14 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     minHeight: controlHeight.header,
-    paddingHorizontal: GUTTER - 12,
+    paddingLeft: GUTTER - 12,
+    paddingRight: GUTTER,
     gap: spacing.xs,
   },
-  headerTitle: { flex: 1 },
+  headerTitle: { flexGrow: 1, flexShrink: 0 },
+  headerChip: { paddingHorizontal: spacing.stackGap },
   pad: { paddingHorizontal: GUTTER, gap: spacing.stackGap },
   tabs: {
     flexDirection: 'row',
@@ -440,16 +443,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   personBody: { flex: 1, minWidth: 0 },
-  amount: { paddingHorizontal: GUTTER, paddingTop: spacing.lg, gap: spacing.xs },
+  amount: { paddingHorizontal: GUTTER, paddingTop: spacing.md, gap: spacing.xs },
   amountCompact: { paddingTop: spacing.sm },
   projection: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm - 2 },
   shrink: { flexShrink: 1 },
   scroll: { flex: 1 },
   fields: {
     paddingHorizontal: GUTTER,
-    paddingTop: spacing.md,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.md,
-    gap: spacing.md,
+    gap: spacing.stackGap,
   },
   footer: {
     paddingHorizontal: GUTTER,

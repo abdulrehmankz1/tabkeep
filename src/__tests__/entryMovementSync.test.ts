@@ -168,7 +168,7 @@ describe.each([0, 5000])('entry movement sync with a cursor overlap of %i', (ove
         .filter((t) => !t.deleted_at)
         .map((t) => t.id)
         .sort(),
-    ).toEqual(expected.map((t) => t.id));
+    ).toEqual(expected.map((t) => t.id).sort());
     return expected;
   }
 
@@ -213,7 +213,8 @@ describe.each([0, 5000])('entry movement sync with a cursor overlap of %i', (ove
       expect(settled).toEqual([
         expect.objectContaining({ fromAccountId: PRIMARY_ACCOUNT_ID, amount: 50000 }),
       ]);
-      for (const d of [a, b]) expect(await d.entries()).toHaveLength(1);
+      expect(settled[0].id).toBe(id);
+      for (const d of [a, b]) expect((await d.entries()).map((e) => e.id)).toEqual([id]);
     },
   );
 

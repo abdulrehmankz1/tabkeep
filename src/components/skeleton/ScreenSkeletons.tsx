@@ -15,7 +15,7 @@ import { DAILY_CHART_HEIGHT } from '../reports/DailyStrip';
 import { reportsSectionHeadStyles } from '../reports/SectionHead';
 import { Card } from '../ui/Card';
 import { ICON_TILE } from '../ui/Row';
-import { COMPACT_SUMMARY, summaryCardStyles } from '../ui/SummaryCard';
+import { COMPACT_SUMMARY, SUMMARY_ACTION_ICON, summaryCardStyles } from '../ui/SummaryCard';
 import { Bone, Skeleton, TextBone } from './Skeleton';
 
 const HOME_RECENT = [3, 2];
@@ -143,6 +143,12 @@ export function PeopleSkeleton() {
             </PillShell>
           ))}
         </View>
+        <Bone
+          testID="skeleton-people-month"
+          width="100%"
+          height={minTouchTarget}
+          radius={radius.pill}
+        />
       </View>
       {PEOPLE_SECTIONS.map((count, s) => (
         <Fragment key={s}>
@@ -225,6 +231,11 @@ export function PersonSkeleton() {
               <TextBone variant="numericSmall" width={64} />
             </View>
           ))}
+        </View>
+        <View style={[summaryCardStyles.compactDivider, { backgroundColor: colors.borderSoft }]} />
+        <View style={summaryCardStyles.action}>
+          <TextBone variant="label" width={120} />
+          <Bone width={SUMMARY_ACTION_ICON} height={SUMMARY_ACTION_ICON} radius={radius.sm} />
         </View>
       </View>
       <View style={styles.pairTop}>

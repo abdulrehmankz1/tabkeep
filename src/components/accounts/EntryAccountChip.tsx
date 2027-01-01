@@ -1,3 +1,4 @@
+import { StyleProp, ViewStyle } from 'react-native';
 import { useT } from '../../i18n';
 import { AccountPickerChip } from './AccountPickerChip';
 
@@ -5,9 +6,10 @@ export interface EntryAccountChipProps {
   direction: 'gave' | 'received';
   value: string | null | undefined;
   onChange: (accountId: string | null) => void;
+  style?: StyleProp<ViewStyle>;
 }
 
-export function EntryAccountChip({ direction, value, onChange }: EntryAccountChipProps) {
+export function EntryAccountChip({ direction, value, onChange, style }: EntryAccountChipProps) {
   const t = useT();
   const describe = (name: string) => t(`expenses.tx.account.${direction}`, { name });
   return (
@@ -25,6 +27,7 @@ export function EntryAccountChip({ direction, value, onChange }: EntryAccountChi
         body: t('expenses.tx.account.clearBody'),
         onClear: () => onChange(null),
       }}
+      style={style}
       testID="entry-account-chip"
     />
   );

@@ -60,6 +60,7 @@ app/                       File-based routes (expo-router)
   (tabs)/                   Home, People, Reports, Account
   expense/[id].tsx           Expense detail
   person/[id].tsx            Person detail (khata)
+  people-month.tsx           Monthly summary for everyone or one person
   add-expense.tsx, add-person.tsx, add-transaction.tsx
   scan-receipt.tsx, receipt-review.tsx, scan-log-sheet*.tsx, log-sheet*.tsx
   history.tsx, expense-list.tsx, daily-average.tsx, report-detail.tsx

@@ -7,6 +7,7 @@ import { useTodayKey } from '../../src/components/home/useTodayKey';
 import { FadeInUpView } from '../../src/components/motion/FadeInUpView';
 import { GUTTER, PillButton, SectionHead } from '../../src/components/people/kit';
 import { LiveShareSheet } from '../../src/components/people/LiveShareSheet';
+import { peopleMonthRoute } from '../../src/components/people/monthView';
 import { PersonEmptyTimeline } from '../../src/components/people/PersonEmptyTimeline';
 import { PersonShareCard } from '../../src/components/people/PersonShareCard';
 import { PersonTimeline } from '../../src/components/people/PersonTimeline';
@@ -203,6 +204,12 @@ export default function PersonDetail() {
     setShareOpen(true);
   }
 
+  function openMonth() {
+    if (!person) return;
+    haptics.tap();
+    safePush(peopleMonthRoute({ personId: person.id }));
+  }
+
   function openLiveDirect() {
     haptics.tap();
     setLiveOpen(true);
@@ -286,6 +293,11 @@ export default function PersonDetail() {
             valuePrefix={[signFor(tone), balanceParts.symbol].filter(Boolean).join(' ')}
             value={balanceParts.number}
             stats={heroStats}
+            action={{
+              label: t('people.month.open'),
+              accessibilityHint: t('people.month.openHint'),
+              onPress: openMonth,
+            }}
           />
         </FadeInUpView>
 

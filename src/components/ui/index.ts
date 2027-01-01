@@ -17,7 +17,7 @@ export type { AmountTextProps, NumericRole } from './AmountText';
 export { HeroNumber } from './HeroNumber';
 export type { HeroNumberProps } from './HeroNumber';
 export { SummaryCard, SUMMARY_CARD, summaryCardStyles, summaryPalette } from './SummaryCard';
-export type { SummaryCardProps, SummaryStat } from './SummaryCard';
+export type { SummaryAction, SummaryCardProps, SummaryStat } from './SummaryCard';
 export { BalancePair } from './BalancePair';
 export type { BalancePairProps } from './BalancePair';
 export { SegmentedUnderline, segmentLabel } from './SegmentedUnderline';

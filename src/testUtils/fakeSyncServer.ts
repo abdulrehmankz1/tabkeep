@@ -67,7 +67,13 @@ export class FakeServer {
       for (const id of changes[t].deleted) {
         const row = stored.get(id);
         if (row) row._del = ++this.clock;
+        if (t === 'people') this.deleteEntriesOf(id);
       }
     }
+  }
+
+  private deleteEntriesOf(personId: string) {
+    for (const row of this.tables.get('transactions')!.values())
+      if (row.person_id === personId) row._del ??= ++this.clock;
   }
 }
