@@ -11,14 +11,18 @@ import {
 import { ledgerCandidates } from './ledgerCandidates';
 import { hasRows, mapLocalToServer, mapServerToLocal, ServerChanges } from './mapping';
 import {
+  beginPulledDeletions,
   CORE_TABLES,
   countTombstones,
   emptyTombstones,
+  endPulledDeletions,
   FINANCE_TABLES,
   flushTombstones,
   forgetRevived,
+  forgetTombstones,
   loadRevived,
   loadTombstones,
+  revivalCount,
   saveTombstones,
   SYNCED_TABLES,
   SyncedTable,
@@ -122,8 +126,23 @@ async function reclassifyExisting(database: Database, changes: LocalChanges) {
   return changes;
 }
 
-async function dropLocallyDeleted(database: Database, changes: LocalChanges) {
+async function forgetLiveTombstones(database: Database): Promise<void> {
   await flushTombstones();
+  const stored = await loadTombstones(database);
+  const live: Record<string, string[]> = {};
+  for (const table of SYNCED_TABLES) {
+    if (stored[table].length === 0) continue;
+    const present = await database
+      .get(table)
+      .query(Q.where('id', Q.oneOf(stored[table])))
+      .fetch();
+    live[table] = present.map((r) => r.id);
+  }
+  await forgetTombstones(database, live);
+}
+
+async function dropLocallyDeleted(database: Database, changes: LocalChanges) {
+  await forgetLiveTombstones(database);
   const stored = await loadTombstones(database);
   for (const table of Object.keys(changes) as SyncedTable[]) {
     if (stored[table].length === 0) continue;
@@ -206,6 +225,14 @@ function savedIdsOf(changes: ServerChanges): Record<string, string[]> {
       table,
       [...c.created, ...c.updated].map((r: DirtyRaw) => r.id as string),
     ]),
+  );
+}
+
+function deletedIdsOf(
+  changes: Record<string, { deleted?: string[] }>,
+): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(changes).map(([table, c]) => [table, [...(c.deleted ?? [])]]),
   );
 }
 
@@ -295,6 +322,7 @@ export async function runSync(database: Database, client: SyncClient): Promise<v
         const finance = await pullFinance(database, client);
         financeTimestamp = finance.timestamp;
         const merged = { ...mapServerToLocal(data.changes, CORE_TABLES), ...finance.changes };
+        await beginPulledDeletions(database, deletedIdsOf(merged));
         const mapped = await reclassifyExisting(database, merged);
         pulled = await ledgerCandidates(database, mapped);
         const kept = await keepRecreatedLinks(database, mapped);
@@ -302,10 +330,12 @@ export async function runSync(database: Database, client: SyncClient): Promise<v
         return { changes: live, timestamp: data.timestamp };
       },
       onDidPullChanges: async () => {
+        endPulledDeletions();
         pulledLedgers = reconcileAffectedLedgers(pulled, { linksSynced: financeAvailable });
         pulledLedgers.catch(() => {});
       },
       pushChanges: async ({ changes }) => {
+        const revivalsAtPush = revivalCount();
         pushedDeletions = (changes as LocalChanges).transactions?.deleted ?? [];
         const core = mapLocalToServer(changes, {}, CORE_TABLES);
         if (hasRows(core)) {
@@ -314,7 +344,9 @@ export async function runSync(database: Database, client: SyncClient): Promise<v
         }
         const finance = mapLocalToServer(changes, {}, FINANCE_TABLES);
         const financePushed = !hasRows(finance) || (await pushFinance(client, finance));
-        await forgetRevived(database, savedIdsOf(financePushed ? { ...core, ...finance } : core));
+        const sent = financePushed ? { ...core, ...finance } : core;
+        await forgetTombstones(database, deletedIdsOf(sent));
+        await forgetRevived(database, savedIdsOf(sent), revivalsAtPush);
         const revived = await revivedDuringPush(database, changes);
         return {
           experimentalRejectedIds: financePushed ? revived : { ...revived, ...idsOf(finance) },
@@ -331,6 +363,8 @@ export async function runSync(database: Database, client: SyncClient): Promise<v
     await pushTombstones(database, client);
   } catch (error) {
     throw toSyncError(error);
+  } finally {
+    endPulledDeletions();
   }
 }
 

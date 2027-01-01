@@ -51,7 +51,24 @@ export function countTombstones(t: Tombstones): number {
 
 let chain: Promise<void> = Promise.resolve();
 
+export type IdsByTable = Partial<Record<string, readonly string[]>>;
+
+const keyOf = (table: string, id: string) => `${table}:${id}`;
+let pulledDeletions = new Set<string>();
+
+export function beginPulledDeletions(database: Database, pulled: IdsByTable): Promise<void> {
+  pulledDeletions = new Set(
+    SYNCED_TABLES.flatMap((table) => (pulled[table] ?? []).map((id) => keyOf(table, id))),
+  );
+  return forgetTombstones(database, pulled);
+}
+
+export function endPulledDeletions(): void {
+  pulledDeletions = new Set();
+}
+
 export function recordTombstone(database: Database, table: SyncedTable, id: string): void {
+  if (pulledDeletions.has(keyOf(table, id))) return;
   chain = chain
     .then(async () => {
       const stored = await loadTombstones(database);
@@ -62,17 +79,37 @@ export function recordTombstone(database: Database, table: SyncedTable, id: stri
     .catch(() => {});
 }
 
-export function forgetTombstone(database: Database, table: SyncedTable, id: string): Promise<void> {
+function withoutIds(
+  stored: Record<SyncedTable, string[]>,
+  isDone: (table: SyncedTable, id: string) => boolean,
+): Record<SyncedTable, string[]> | undefined {
+  const remaining = empty();
+  for (const table of SYNCED_TABLES)
+    remaining[table] = stored[table].filter((id) => !isDone(table, id));
+  return countTombstones(remaining) < countTombstones(stored) ? remaining : undefined;
+}
+
+export function forgetTombstones(database: Database, ids: IdsByTable): Promise<void> {
   chain = chain
     .then(async () => {
-      const stored = await loadTombstones(database);
-      if (!stored[table].includes(id)) return;
-      stored[table] = stored[table].filter((x) => x !== id);
-      await saveTombstones(database, stored);
+      const done = new Map(SYNCED_TABLES.map((table) => [table, new Set(ids[table])]));
+      const remaining = withoutIds(await loadTombstones(database), (table, id) =>
+        done.get(table)!.has(id),
+      );
+      if (remaining) await saveTombstones(database, remaining);
     })
     .catch(() => {});
   return chain;
 }
+
+export function forgetTombstone(database: Database, table: SyncedTable, id: string): Promise<void> {
+  return forgetTombstones(database, { [table]: [id] });
+}
+
+let revivals = 0;
+const revivedAt = new Map<string, number>();
+
+export const revivalCount = (): number => revivals;
 
 export function markRevived(
   database: Database,
@@ -80,6 +117,8 @@ export function markRevived(
   ids: readonly string[],
 ): Promise<void> {
   if (ids.length === 0) return Promise.resolve();
+  revivals++;
+  for (const id of ids) revivedAt.set(keyOf(table, id), revivals);
   const run = chain.then(async () => {
     const stored = await loadIds(database, REVIVED_KEY);
     stored[table] = Array.from(new Set([...stored[table], ...ids]));
@@ -96,19 +135,18 @@ export async function loadRevived(database: Database): Promise<RevivedIds> {
 
 export function forgetRevived(
   database: Database,
-  pushed: Partial<Record<string, readonly string[]>>,
+  pushed: IdsByTable,
+  countAtPush: number,
 ): Promise<void> {
   chain = chain
     .then(async () => {
-      const stored = await loadIds(database, REVIVED_KEY);
-      let changed = false;
-      for (const table of SYNCED_TABLES) {
-        const done = new Set(pushed[table]);
-        const remaining = stored[table].filter((id) => !done.has(id));
-        changed = changed || remaining.length < stored[table].length;
-        stored[table] = remaining;
-      }
-      if (changed) await database.localStorage.set(REVIVED_KEY, stored);
+      const done = new Map(SYNCED_TABLES.map((table) => [table, new Set(pushed[table])]));
+      const remaining = withoutIds(
+        await loadIds(database, REVIVED_KEY),
+        (table, id) =>
+          done.get(table)!.has(id) && (revivedAt.get(keyOf(table, id)) ?? 0) <= countAtPush,
+      );
+      if (remaining) await database.localStorage.set(REVIVED_KEY, remaining);
     })
     .catch(() => {});
   return chain;
