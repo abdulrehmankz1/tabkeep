@@ -2,6 +2,9 @@ import { createElement } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { act, create, ReactTestInstance, ReactTestRenderer } from 'react-test-renderer';
 
+jest.mock('../components/icons', () => ({ Icon: () => null }));
+jest.mock('react-native-reanimated', () => require('./fixtures/reanimatedMock.cjs'));
+
 import { COMPACT_SUMMARY, SUMMARY_CARD, SummaryCard } from '../components/ui/SummaryCard';
 import { borderWidth, darkColors, maxFontScale, spacing, textStyles } from '../theme';
 
