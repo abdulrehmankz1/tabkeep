@@ -13,7 +13,7 @@ export function PayerDebtNote({ personId, amount }: PayerDebtNoteProps) {
   const name = usePeopleStore((s) => s.people.find((p) => p.id === personId)?.name);
   if (!name) return null;
   return (
-    <AppText variant="meta" tone="secondary" numberOfLines={1} testID="payer-debt-note">
+    <AppText variant="meta" tone="secondary" numberOfLines={2} testID="payer-debt-note">
       {t('expenses.payer.youWillOwe', { name, amount: formatAmount(amount) })}
     </AppText>
   );
