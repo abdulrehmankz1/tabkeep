@@ -22,6 +22,7 @@ export interface PeopleListRowProps {
   name: string;
   balance: number;
   lastActivity?: string | null;
+  meta?: string;
   liveShare?: ShareInfo;
   first?: boolean;
   entrance?: boolean;
@@ -35,6 +36,7 @@ export function PeopleListRow({
   name,
   balance,
   lastActivity,
+  meta: customMeta,
   liveShare,
   first,
   entrance = false,
@@ -50,17 +52,19 @@ export function PeopleListRow({
   const settled = tone === 'neutral';
   const showRemind = balance > 0 && !!onRemind;
   const live = badgeKind(liveShare) !== 'none';
-  const meta = lastActivity
+  const activityMeta = lastActivity
     ? t('common.person.lastEntry', { when: lastActivity.replace(/ /g, '\u00A0') })
     : t('common.person.noEntries');
+  const meta = customMeta ?? activityMeta;
   const toneTint =
     tone === 'in' ? colors.moneyIn : tone === 'out' ? colors.moneyOut : colors.textTertiary;
-  const a11y = settled
+  const balanceA11y = settled
     ? t('common.person.a11ySettled', { name })
     : t(balance > 0 ? 'common.person.a11yOwesYou' : 'common.person.a11yYouOwe', {
         name,
         amount: formatAmount(Math.abs(balance)),
       });
+  const a11y = customMeta ? `${balanceA11y}. ${customMeta}` : balanceA11y;
 
   return (
     <Animated.View exiting={rowExiting(reduceMotion)}>
@@ -110,7 +114,7 @@ export function PeopleListRow({
               <Text
                 style={[textStyles.meta, { color: colors.textTertiary }]}
                 maxFontSizeMultiplier={maxFontScale.meta}
-                numberOfLines={2}
+                numberOfLines={customMeta ? undefined : 2}
               >
                 {meta}
               </Text>
